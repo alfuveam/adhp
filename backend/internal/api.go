@@ -7,12 +7,14 @@ import (
 	"log"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/alfuveam/adhp/backend/config"
 	"github.com/alfuveam/adhp/backend/controller"
 	"github.com/alfuveam/adhp/backend/controller/discente"
 	"github.com/alfuveam/adhp/backend/controller/docente"
 	"github.com/alfuveam/adhp/backend/generated"
+	"github.com/alfuveam/adhp/backend/internal/resilience"
 	"github.com/alfuveam/adhp/backend/models"
 )
 
@@ -184,12 +186,16 @@ func (s *APIServer) Run() error {
 
 	// docenteRouter.Handle("/", adminMiddlewareChain(adminRouter))
 
-	server := http.Server{
-		Addr:    s.addr,
-		Handler: defaultMiddlewareChain(router),
-		// Handler: middlewareChain(router),
-		// Handler: RequireAuthMiddleware(RequestLoggerMiddleware(router)),
-	}
+	// Health fora do log de requisições (o healthcheck do Docker chama a cada 15 s).
+	// Acima de MAX_INFLIGHT_REQUESTS em andamento, 503 rápido em vez de fila infinita.
+	// Sem prazo por requisição: a correção do exercício chama o code_handler sem
+	// contexto e pode demorar; um prazo cortaria a gravação do resultado depois dela.
+	root := http.NewServeMux()
+	root.HandleFunc("GET /v1/health", resilience.HealthHandler)
+	root.Handle("/", resilience.LoadShed(resilience.EnvInt("MAX_INFLIGHT_REQUESTS", 200), 3*time.Second, nil)(defaultMiddlewareChain(router)))
+
+	// Timeouts do servidor: cliente lento não prende conexão para sempre.
+	server := resilience.Server(s.addr, root)
 
 	log.Printf("Server has started %s", s.addr)
 

@@ -3,6 +3,16 @@ services:
     image: ghcr.io/alfuveam/adhp/backend:latest
     container_name: backend-adhp
     restart: unless-stopped
+    # Processo vivo mas travado não sai sozinho (restart: só age quando ele morre):
+    # o healthcheck marca "unhealthy" e o autoheal deste compose reinicia, pela label.
+    labels:
+      autoheal-adhp: "true"
+    healthcheck:
+      test: ["CMD", "/app/adhp", "healthcheck"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+      start_period: 30s
     environment:
       DATABASE_NAME: ${DATABASE_NAME}
       DATABASE_USER: ${DATABASE_USER}
@@ -21,6 +31,8 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
       SMTP_FROM: ${SMTP_FROM:-}
+      # Proteção contra picos: teto de requisições em andamento (acima dele, 503)
+      MAX_INFLIGHT_REQUESTS: ${MAX_INFLIGHT_REQUESTS:-200}
     ports:
       - "8301:8301"
     networks:
@@ -29,6 +41,17 @@ services:
   frontend-adhp:
     image: ghcr.io/alfuveam/adhp/frontend:latest
     container_name: frontend-adhp
+    restart: unless-stopped
+    # Processo vivo mas travado não sai sozinho (restart: só age quando ele morre):
+    # o healthcheck marca "unhealthy" e o autoheal deste compose reinicia, pela label.
+    labels:
+      autoheal-adhp: "true"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5190/favicon.ico',{signal:AbortSignal.timeout(4000)}).then(()=>process.exit(0),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 4
+      start_period: 30s
     ports:
       - "5190:5190"
     environment:
@@ -44,6 +67,7 @@ services:
   code_handler:
     image: ghcr.io/alfuveam/adhp/code_handler:latest
     container_name: code-handler-adhp
+    restart: unless-stopped
     environment:
       CODE_HANDLER_KEY: ${CODE_HANDLER_KEY}
       CORS_ORIGIN: ${CORS_ORIGIN:-*}
@@ -53,6 +77,20 @@ services:
       - "8302:8302"
     networks:
       - adhp
+
+  # Reinicia os containers deste projeto que ficarem "unhealthy" (label autoheal-adhp).
+  # Label própria: os outros projetos no mesmo servidor têm o autoheal deles.
+  autoheal:
+    image: willfarrell/autoheal:1.2.0
+    container_name: adhp_autoheal
+    restart: unless-stopped
+    environment:
+      AUTOHEAL_CONTAINER_LABEL: autoheal-adhp
+      AUTOHEAL_INTERVAL: 10
+      AUTOHEAL_START_PERIOD: 60
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    network_mode: none
 
 volumes:
   codes:
