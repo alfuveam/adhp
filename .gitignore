@@ -29,3 +29,6 @@ go.work.sum
 
 #vscode
 .code-workspace
+
+# Links das skills para o Claude Code (gerados a partir de .agents/skills)
+.claude/skills/
