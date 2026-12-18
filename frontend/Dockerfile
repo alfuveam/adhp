@@ -1,4 +1,4 @@
-ARG NODE_VERSION=18.14.2
+ARG NODE_VERSION=26
 
 FROM node:${NODE_VERSION}-slim as base
 
@@ -24,8 +24,10 @@ FROM base
 
 ENV PORT=$PORT
 
-COPY --from=build /app/.output /app/.output
+COPY --from=build --chown=node:node /app/.output /app/.output
 # Optional, only needed if you rely on unbundled dependencies
 # COPY --from=build /app/node_modules /app/node_modules
+
+USER node
 
 CMD [ "node", ".output/server/index.mjs" ]

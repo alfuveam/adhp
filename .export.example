@@ -30,3 +30,5 @@ export SMTP_PORT="587"
 export SMTP_USER="nao-responda@exemplo.com"
 export SMTP_PASS="change_me"
 export SMTP_FROM="ADHP <nao-responda@exemplo.com>"
+# URL do site usada no link de confirmação (vazio = primeira origem do CORS_ORIGIN)
+export FRONTEND_URL="http://localhost:5190"

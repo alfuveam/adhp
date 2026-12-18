@@ -1,4 +1,4 @@
-FROM golang:1.23.4-alpine as builder
+FROM golang:1.27-alpine as builder
 
 WORKDIR /app
 
@@ -11,7 +11,7 @@ COPY . .
 RUN go build -o /bin/code_handler ./handler/code_handler.go
 
 # para usar o apk
-FROM alpine:latest
+FROM alpine:3.25
 
 WORKDIR /app
 

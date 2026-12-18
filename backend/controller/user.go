@@ -250,6 +250,8 @@ func RegisterUser(w http.ResponseWriter, r *http.Request, q *generated.Queries) 
 		return
 	}
 
+	sendConfirmationEmailAsync(q, user)
+
 	userJWT := models.UserJwt{
 		Id:       user.ID.String(),
 		UserType: int(user.Usertype),

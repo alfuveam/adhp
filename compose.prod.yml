@@ -8,7 +8,7 @@ services:
     labels:
       autoheal-adhp: "true"
     healthcheck:
-      test: ["CMD", "/app/adhp", "healthcheck"]
+      test: [ "CMD", "/app/adhp", "healthcheck" ]
       interval: 15s
       timeout: 5s
       retries: 4
@@ -31,6 +31,7 @@ services:
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}
       SMTP_FROM: ${SMTP_FROM:-}
+      FRONTEND_URL: ${FRONTEND_URL:-https://adhp.space}
       # Proteção contra picos: teto de requisições em andamento (acima dele, 503)
       MAX_INFLIGHT_REQUESTS: ${MAX_INFLIGHT_REQUESTS:-200}
     ports:
@@ -47,7 +48,7 @@ services:
     labels:
       autoheal-adhp: "true"
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:5190/favicon.ico',{signal:AbortSignal.timeout(4000)}).then(()=>process.exit(0),()=>process.exit(1))"]
+      test: [ "CMD", "node", "-e", "fetch('http://127.0.0.1:5190/favicon.ico',{signal:AbortSignal.timeout(4000)}).then(()=>process.exit(0),()=>process.exit(1))" ]
       interval: 30s
       timeout: 5s
       retries: 4

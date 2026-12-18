@@ -178,3 +178,29 @@ func SendRecoveryCode(to, name, code string, minutes int) error {
 	}
 	return Send(to, "Recuperação de senha - ADHP", buf.String())
 }
+
+var confirmationTmpl = template.Must(template.New("confirmation").Parse(`<!DOCTYPE html>
+<html lang="pt-BR"><body style="margin:0;padding:24px;background:#f5f7f4;font-family:Arial,Helvetica,sans-serif;color:#1e293b">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
+<table role="presentation" width="480" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border:1px solid #dce1d9;border-radius:8px">
+<tr><td style="padding:28px">
+<h1 style="margin:0 0 12px;font-size:20px;color:#1e293b">Confirme seu e-mail - ADHP</h1>
+<p style="margin:0 0 20px;font-size:14px;line-height:1.5">Olá, {{.Name}}. Que bom ter você no ADHP! Para confirmar o seu e-mail, clique no botão abaixo:</p>
+<p style="margin:0 0 20px;text-align:center"><a href="{{.Link}}" style="display:inline-block;padding:12px 22px;background:#285b75;color:#ffffff;text-decoration:none;font-weight:bold;border-radius:6px;font-size:14px">Confirmar e-mail</a></p>
+<p style="margin:0 0 8px;font-size:13px;line-height:1.5;color:#475569">Se o botão não funcionar, copie e cole este endereço no navegador:<br><a href="{{.Link}}" style="color:#285b75;word-break:break-all">{{.Link}}</a></p>
+<p style="margin:0 0 8px;font-size:13px;line-height:1.5;color:#475569">O link vale por {{.Hours}} horas.</p>
+<p style="margin:0;font-size:13px;line-height:1.5;color:#475569">Se você não criou uma conta no ADHP, ignore este e-mail.</p>
+</td></tr></table></td></tr></table>
+</body></html>`))
+
+func SendConfirmationLink(to, name, link string, hours int) error {
+	var buf bytes.Buffer
+	data := struct {
+		Name, Link string
+		Hours      int
+	}{name, link, hours}
+	if err := confirmationTmpl.Execute(&buf, data); err != nil {
+		return err
+	}
+	return Send(to, "Confirme seu e-mail - ADHP", buf.String())
+}

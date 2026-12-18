@@ -26,4 +26,7 @@ var (
 	SmtpUser = os.Getenv("SMTP_USER")
 	SmtpPass = os.Getenv("SMTP_PASS")
 	SmtpFrom = os.Getenv("SMTP_FROM")
+
+	// URL pública do site, usada nos links dos e-mails (ex: https://adhp.space)
+	FrontendUrl = os.Getenv("FRONTEND_URL")
 )

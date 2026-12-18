@@ -24,6 +24,7 @@
         </nav>
       </div>
     </header>
+    <EmailConfirmBanner :authenticated="isAuthenticated" />
     <main id="conteudo" class="site-main"><slot /></main>
     <footer class="site-footer">
       <div>

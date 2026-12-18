@@ -199,6 +199,18 @@
           </Message>
         </div>
 
+        <p
+          v-if="/@(hotmail|outlook|live|msn|windowslive)\./i.test(initialValues.email)"
+          role="note"
+          class="flex gap-2 p-3 rounded-lg border border-amber-200 bg-amber-50 text-amber-900 text-sm leading-relaxed"
+        >
+          <i class="pi pi-exclamation-triangle mt-0.5"></i>
+          <span>
+            Estamos com problemas para enviar e-mails para Hotmail, Outlook, Live e MSN. O e-mail de
+            confirmação pode demorar ou não chegar, mas você consegue usar a conta normalmente.
+          </span>
+        </p>
+
         <TurnstileWidget ref="turnstileRef" v-model="turnstileToken" />
 
         <button
@@ -306,7 +318,12 @@ async function createAccount() {
 
     if (response.ok) {
       const lToken: LoginToken = await response.json();
-      toast.add({ severity: 'success', summary: 'Conta criada com sucesso!', life: 3000 });
+      toast.add({
+        severity: 'success',
+        summary: 'Conta criada com sucesso!',
+        detail: 'Enviamos um link de confirmação para o seu e-mail.',
+        life: 4000,
+      });
 
       initialValues.value.completename = '';
       initialValues.value.email = '';

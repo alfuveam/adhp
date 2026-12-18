@@ -1,4 +1,4 @@
-FROM golang:1.23.4-alpine as builder
+FROM golang:1.27-alpine as builder
 
 WORKDIR /app
 
@@ -14,9 +14,11 @@ FROM scratch
 
 WORKDIR /app
 
-COPY --from=builder /bin/adhp .
+COPY --from=builder --chown=65534:65534 /bin/adhp .
 # scratch não tem certificados CA: necessários para o TLS do SMTP e do Turnstile
 COPY --from=builder /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
+
+USER 65534:65534
 
 EXPOSE 8301
 

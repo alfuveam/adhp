@@ -49,7 +49,19 @@ func (s *APIServer) Run() error {
 		controller.ResetPassword(w, r, s.queries)
 	})
 
+	router.HandleFunc("POST /v1/confirm_email", func(w http.ResponseWriter, r *http.Request) {
+		controller.ConfirmEmail(w, r, s.queries)
+	})
+
 	loggedRouter := http.NewServeMux()
+	loggedRouter.HandleFunc("GET /v1/email_status", func(w http.ResponseWriter, r *http.Request) {
+		controller.EmailStatus(w, r, s.queries)
+	})
+
+	loggedRouter.HandleFunc("POST /v1/resend_confirmation", func(w http.ResponseWriter, r *http.Request) {
+		controller.ResendConfirmation(w, r, s.queries)
+	})
+
 	loggedRouter.HandleFunc("POST /v1/logout", func(w http.ResponseWriter, r *http.Request) {
 		controller.OnLogout(w, r, s.db)
 	})

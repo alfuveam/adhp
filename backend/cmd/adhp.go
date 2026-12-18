@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"time"
 
 	"github.com/alfuveam/adhp/backend/config"
 	"github.com/alfuveam/adhp/backend/generated"
 	"github.com/alfuveam/adhp/backend/internal"
+	"github.com/alfuveam/adhp/backend/internal/migrations"
 	"github.com/alfuveam/adhp/backend/internal/resilience"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
@@ -28,7 +30,7 @@ func main() {
 	}
 
 	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, fmt.Sprintf(
+	poolCfg, err := pgxpool.ParseConfig(fmt.Sprintf(
 		"user=%s password=%s host=%s port=%s dbname=%s",
 		config.DatabaseUser,
 		config.DatabasePassword,
@@ -36,6 +38,15 @@ func main() {
 		config.DatabasePort,
 		config.DatabaseName,
 	))
+	if err != nil {
+		log.Fatal(err)
+	}
+	poolCfg.MaxConns = 25
+	poolCfg.MinConns = 2
+	poolCfg.MaxConnLifetime = time.Hour
+	poolCfg.MaxConnIdleTime = 30 * time.Minute
+
+	pool, err := pgxpool.NewWithConfig(ctx, poolCfg)
 
 	if err != nil {
 		log.Fatal(err)
@@ -46,6 +57,14 @@ func main() {
 	if err := pool.Ping(ctx); err != nil {
 		panic(err)
 	}
+
+	migrateCtx, cancel := context.WithTimeout(ctx, time.Minute)
+	err = migrations.Up(migrateCtx, pool)
+	cancel()
+	if err != nil {
+		log.Fatalf("migrations: %v", err)
+	}
+	log.Println("migrations applied")
 
 	server := internal.NewAPIServer(port, generated.New(pool))
 	server.Run()
