@@ -11,7 +11,7 @@ import (
 	"github.com/alfuveam/adhp/backend/generated"
 	"github.com/alfuveam/adhp/backend/internal"
 	"github.com/alfuveam/adhp/backend/internal/migrations"
-	"github.com/alfuveam/adhp/backend/internal/resilience"
+	"github.com/alfuveam/go-kit/resilience"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 

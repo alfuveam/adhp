@@ -14,7 +14,7 @@ import (
 	"github.com/alfuveam/adhp/backend/controller/discente"
 	"github.com/alfuveam/adhp/backend/controller/docente"
 	"github.com/alfuveam/adhp/backend/generated"
-	"github.com/alfuveam/adhp/backend/internal/resilience"
+	"github.com/alfuveam/go-kit/resilience"
 	"github.com/alfuveam/adhp/backend/models"
 )
 

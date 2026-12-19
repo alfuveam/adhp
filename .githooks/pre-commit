@@ -1,0 +1,12 @@
+#!/bin/sh
+# Pre-commit QA gate (pular em emergência: git commit --no-verify)
+set -e
+root=$(git rev-parse --show-toplevel)
+staged=$(git diff --cached --name-only --diff-filter=ACMR)
+
+for mod in backend; do
+  if echo "$staged" | grep -q "^$mod/.*\.go$"; then
+    echo "pre-commit: go vet + go test em $mod"
+    (cd "$root/$mod" && go vet ./... && go test -count=1 ./...)
+  fi
+done
