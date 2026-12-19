@@ -37,6 +37,12 @@
       "skillPath": "skills/golang-error-handling/SKILL.md",
       "computedHash": "7b872085d11457427db2d5559f530d9a7c4d93e09c4709a030731868084db6d3"
     },
+    "golang-security": {
+      "source": "samber/cc-skills-golang",
+      "sourceType": "github",
+      "skillPath": "skills/golang-security/SKILL.md",
+      "computedHash": "9a3ddcef7515b6be2ebe20415e4c5fb16f79f5c26b5df6c69f5b54f81e85d7a0"
+    },
     "golang-testing": {
       "source": "samber/cc-skills-golang",
       "sourceType": "github",
@@ -61,6 +67,12 @@
       "skillPath": "skills/nuxt/SKILL.md",
       "computedHash": "7a5e619a337b2b67b4db73e9b6c3cb820f5bd1a6ade21da5891fa28faa67055f"
     },
+    "owasp-top-10-testing": {
+      "source": "usestrix/strix",
+      "sourceType": "github",
+      "skillPath": "skills/owasp-top-10-testing/SKILL.md",
+      "computedHash": "da33339f2d052ea5445b9fb7fc75e3fe4dd9eafc51ea8141e2b3ceab722fbe0e"
+    },
     "playwright-cli": {
       "source": "microsoft/playwright-cli",
       "sourceType": "github",
@@ -72,6 +84,24 @@
       "sourceType": "github",
       "skillPath": "primevue/SKILL.md",
       "computedHash": "8c8fc1a48e793fbf149971ea2626292710e4232be7efef443c19d3b78014772d"
+    },
+    "security-audit": {
+      "source": "cloudflare/security-audit-skill",
+      "sourceType": "github",
+      "skillPath": "skills/security-audit/SKILL.md",
+      "computedHash": "4ec5848818a9c1571164bcfc803ff240352931a762946f57625c909b874305ce"
+    },
+    "security-threat-model": {
+      "source": "openai/skills",
+      "sourceType": "github",
+      "skillPath": "skills/.curated/security-threat-model/SKILL.md",
+      "computedHash": "b3ad2dc0b2eee1f189680fdb8cf3b17853f12ab3403d389393f4237ebc6f9821"
+    },
+    "stride-analysis-patterns": {
+      "source": "wshobson/agents",
+      "sourceType": "github",
+      "skillPath": "plugins/security-scanning/skills/stride-analysis-patterns/SKILL.md",
+      "computedHash": "208b0c83469f6d2a7bddf034ec7a3343672e6b3d27219670deb9027e79728a65"
     },
     "supabase-postgres-best-practices": {
       "source": "supabase/agent-skills",
