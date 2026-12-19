@@ -55,7 +55,7 @@ func ValidateJWT(tokenString string) (models.UserJwt, bool, error) {
 	var user models.UserJwt
 	token, err := jwt.ParseWithClaims(tokenString, &MyCustomClaims{}, func(token *jwt.Token) (interface{}, error) {
 		return []byte(config.MySigningKey), nil
-	}, jwt.WithLeeway(5*time.Second))
+	}, jwt.WithLeeway(5*time.Second), jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}))
 	if err != nil {
 		// log.Fatal(err)
 		return user, false, err

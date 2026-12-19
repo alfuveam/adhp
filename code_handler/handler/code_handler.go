@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/base64"
+	"context"
 	"encoding/json"
 	"errors"
 	"log"
@@ -9,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"time"
 	"path/filepath"
 	"strings"
 )
@@ -49,6 +51,26 @@ type UnitTestResponse struct {
 }
 
 var BaseCodeFolder = "/codes/"
+
+
+const execTimeout = 15 * time.Second
+
+func sandboxedCommand(dir, name string, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), execTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, name, args...)
+	if dir != "" {
+		cmd.Dir = dir
+	}
+	cmd.Env = []string{
+		"PATH=/usr/local/go/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+		"HOME=/tmp",
+		"TMPDIR=/tmp",
+		"GOCACHE=/tmp/go-cache",
+		"GOPATH=/tmp/go",
+	}
+	return cmd.CombinedOutput()
+}
 
 func main() {
 	router := http.NewServeMux()
@@ -141,8 +163,7 @@ func runTestPython(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	cmd := exec.Command("python", filePathUser)
-	output, err := cmd.CombinedOutput()
+	output, err := sandboxedCommand("", "python", filePathUser)
 
 	var response UnitTestResponse
 	if err != nil {
@@ -171,9 +192,7 @@ func runTestPython(w http.ResponseWriter, r *http.Request) {
 		}
 
 		// Executa o arquivo .py com o comando `python -m pytest`
-		cmd := exec.Command("python", "-m", "pytest", filePathUnitTest)
-		cmd.Dir = folderHandler
-		output, err := cmd.CombinedOutput()
+		output, err := sandboxedCommand(folderHandler, "python", "-m", "pytest", filePathUnitTest)
 
 		// response ResponseData
 		if err != nil {
@@ -245,9 +264,7 @@ go 1.23.4
 	}
 
 	// Executa o arquivo .go com o comando `go run`
-	cmd := exec.Command("go", "run", filePathUser)
-
-	output, err := cmd.CombinedOutput()
+	output, err := sandboxedCommand("", "go", "run", filePathUser)
 
 	var response UnitTestResponse
 	if err != nil {
@@ -277,9 +294,7 @@ go 1.23.4
 
 		// Executa o arquivo .go com o comando `go test`
 		// cmd := exec.Command("go", "test", filePathUnitTest)
-		cmd := exec.Command("go", "test", "-v")
-		cmd.Dir = folderHandler
-		output, err := cmd.CombinedOutput()
+		output, err := sandboxedCommand(folderHandler, "go", "test", "-v")
 
 		// response ResponseData
 		if err != nil {
