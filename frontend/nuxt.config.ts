@@ -5,6 +5,7 @@ import Aura from "@primevue/themes/aura";
 export default defineNuxtConfig({
   app: {
     head: {
+      htmlAttrs: { lang: 'pt-BR' },
       title: 'ADHP: AMBIENTE PARA O DESENVOLVIMENTO DE HABILIDADES EM PROGRAMAÇÃO', // Default title for all pages
       meta: [
         { charset: 'utf-8' },
