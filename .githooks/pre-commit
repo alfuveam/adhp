@@ -1,6 +1,14 @@
 #!/bin/sh
 # Pre-commit QA gate (pular em emergência: git commit --no-verify)
 set -e
+
+# Segredos: bloqueia o commit se o gitleaks achar chave/token no que está staged.
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git --pre-commit --staged --redact --no-banner
+else
+  echo "pre-commit: gitleaks não instalado; varredura de segredos pulada (https://github.com/gitleaks/gitleaks)"
+fi
+
 root=$(git rev-parse --show-toplevel)
 staged=$(git diff --cached --name-only --diff-filter=ACMR)
 

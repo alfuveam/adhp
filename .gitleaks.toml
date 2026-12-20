@@ -1,0 +1,14 @@
+# Configuração do gitleaks (hook de pre-commit e workflow Secret scan).
+# Usa as regras padrão; só ignora conteúdo de terceiros que traz tokens de exemplo.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Skills de agentes (documentação com exemplos de tokens) e lockfiles"
+paths = [
+  '''(^|/)\.agents/''',
+  '''(^|/)skills-lock\.json$''',
+  '''(^|/)package-lock\.json$''',
+  '''(^|/)yarn\.lock$''',
+  '''(^|/)go\.sum$''',
+]
