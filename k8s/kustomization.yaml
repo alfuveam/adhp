@@ -1,0 +1,17 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: adhp
+resources:
+- namespace.yaml
+- networkpolicy.yaml
+- backend.yaml
+- frontend.yaml
+- code-handler.yaml
+- ingress.yaml
+images:
+- name: ghcr.io/alfuveam/adhp/backend
+  newTag: TROQUE_PELO_SHA
+- name: ghcr.io/alfuveam/adhp/frontend
+  newTag: TROQUE_PELO_SHA
+- name: ghcr.io/alfuveam/adhp/code_handler
+  newTag: TROQUE_PELO_SHA

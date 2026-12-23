@@ -1,0 +1,157 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: code-handler
+  labels:
+    app.kubernetes.io/name: code-handler
+    app.kubernetes.io/part-of: adhp
+spec:
+  replicas: 1
+  revisionHistoryLimit: 5
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: code-handler
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: code-handler
+        app.kubernetes.io/part-of: adhp
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      imagePullSecrets:
+      - name: ghcr
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+        fsGroup: 65532
+        fsGroupChangePolicy: OnRootMismatch
+      terminationGracePeriodSeconds: 30
+      initContainers:
+      - name: aquece-cache-go
+        image: ghcr.io/alfuveam/adhp/code_handler
+        command:
+        - sh
+        - -c
+        - |
+          set -e
+          mkdir -p /tmp/aquece && cd /tmp/aquece
+          printf 'module aquece\n\ngo 1.23.4\n' > go.mod
+          printf 'package main\n\nimport (\n"bufio"\n"errors"\n"fmt"\n"math"\n"os"\n"sort"\n"strconv"\n"strings"\n"time"\n)\n\nvar _ = []any{bufio.NewReader, errors.New, math.Pi, os.Exit, sort.Ints, strconv.Itoa, strings.ToUpper, time.Now}\n\nfunc main() { fmt.Println("ok") }\n' > main.go
+          printf 'package main\n\nimport "testing"\n\nfunc TestOK(t *testing.T) {}\n' > main_test.go
+          go run main.go && go test ./...
+        env:
+        - name: HOME
+          value: /tmp
+        - name: GOCACHE
+          value: /tmp/go-cache
+        - name: GOPATH
+          value: /tmp/go
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+            ephemeral-storage: 64Mi
+          limits:
+            memory: 512Mi
+            ephemeral-storage: 2Gi
+            cpu: '2'
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+      containers:
+      - name: code-handler
+        image: ghcr.io/alfuveam/adhp/code_handler
+        imagePullPolicy: IfNotPresent
+        envFrom:
+        - configMapRef:
+            name: code-handler-config
+        - secretRef:
+            name: code-handler-env
+        ports:
+        - name: http
+          containerPort: 8302
+        startupProbe:
+          tcpSocket:
+            port: http
+          periodSeconds: 5
+          failureThreshold: 24
+          timeoutSeconds: 4
+        readinessProbe:
+          tcpSocket:
+            port: http
+          periodSeconds: 10
+          failureThreshold: 3
+          timeoutSeconds: 4
+        livenessProbe:
+          tcpSocket:
+            port: http
+          periodSeconds: 20
+          failureThreshold: 4
+          timeoutSeconds: 5
+        resources:
+          requests:
+            cpu: 100m
+            memory: 128Mi
+            ephemeral-storage: 64Mi
+          limits:
+            memory: 512Mi
+            ephemeral-storage: 2Gi
+            cpu: '2'
+        securityContext:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop:
+            - ALL
+        volumeMounts:
+        - name: tmp
+          mountPath: /tmp
+        - name: tmp-1
+          mountPath: /app/codes
+      volumes:
+      - name: tmp
+        emptyDir:
+          sizeLimit: 1Gi
+      - name: tmp-1
+        emptyDir:
+          sizeLimit: 256Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: code-handler
+  labels:
+    app.kubernetes.io/name: code-handler
+    app.kubernetes.io/part-of: adhp
+spec:
+  selector:
+    app.kubernetes.io/name: code-handler
+  ports:
+  - name: http
+    port: 8302
+    targetPort: http
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: code-handler-config
+  labels:
+    app.kubernetes.io/name: code-handler
+    app.kubernetes.io/part-of: adhp
+data:
+  CORS_ORIGIN: https://adhp.space
