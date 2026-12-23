@@ -1,8 +1,9 @@
 package main
 
 import (
-	"encoding/base64"
 	"context"
+	"crypto/subtle"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"log"
@@ -10,9 +11,11 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
-	"time"
 	"path/filepath"
+	"regexp"
 	"strings"
+	"syscall"
+	"time"
 )
 
 var (
@@ -52,6 +55,21 @@ type UnitTestResponse struct {
 
 var BaseCodeFolder = "/codes/"
 
+// maxBodyBytes limita o JSON com o código do aluno e o teste.
+const maxBodyBytes = 2 << 20
+
+// Os campos viram pastas; hoje são UUIDs. Sem "." nem "/" não dá para sair de BaseCodeFolder.
+var pathSegment = regexp.MustCompile(`^[A-Za-z0-9_-]{1,128}$`)
+
+// protectProcess impede que o código do aluno, que roda com o mesmo usuário, leia a
+// CODE_HANDLER_KEY em /proc/<pid>/environ ou a memória deste processo.
+func protectProcess() error {
+	const prSetDumpable = 4
+	if _, _, errno := syscall.RawSyscall(syscall.SYS_PRCTL, prSetDumpable, 0, 0); errno != 0 {
+		return errno
+	}
+	return nil
+}
 
 const execTimeout = 15 * time.Second
 
@@ -73,6 +91,13 @@ func sandboxedCommand(dir, name string, args ...string) ([]byte, error) {
 }
 
 func main() {
+	if codeHandlerKey == "" {
+		log.Fatal("CODE_HANDLER_KEY não definida: sem ela qualquer um executaria código aqui")
+	}
+	if err := protectProcess(); err != nil {
+		log.Fatal("Erro ao proteger o processo: ", err)
+	}
+
 	router := http.NewServeMux()
 	router.HandleFunc("POST /api/v1/run-test-python", func(w http.ResponseWriter, r *http.Request) {
 		runTestPython(w, r)
@@ -89,8 +114,10 @@ func main() {
 	)
 
 	server := http.Server{
-		Addr:    ":8302",
-		Handler: defaultMiddlewareChain(router),
+		Addr:              ":8302",
+		Handler:           defaultMiddlewareChain(router),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
 	}
 
 	log.Println("Server started on port 8302")
@@ -103,10 +130,16 @@ func decodeJsonAndMakeDir(r *http.Request) (UnitTestHandler, string, error) {
 	var data UnitTestHandler
 
 	// Decodifica o JSON recebido
-	err := json.NewDecoder(r.Body).Decode(&data)
+	err := json.NewDecoder(http.MaxBytesReader(nil, r.Body, maxBodyBytes)).Decode(&data)
 	if err != nil {
 		log.Println(err)
 		return data, "", errors.New("Requisição com corpo inválido.")
+	}
+
+	for _, segment := range []string{data.Lista, data.Exercicio, data.Usuario} {
+		if !pathSegment.MatchString(segment) {
+			return data, "", errors.New("Requisição com lista, exercício ou usuário inválido.")
+		}
 	}
 
 	currentDir, err := os.Getwd()
@@ -347,7 +380,7 @@ func MiddlewareChain(middleware ...Middleware) Middleware {
 func CheckCodeHandlerKeyMiddleware(next http.Handler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		apiKey := r.Header.Get("X-Auth-Token")
-		if apiKey != codeHandlerKey {
+		if codeHandlerKey == "" || subtle.ConstantTimeCompare([]byte(apiKey), []byte(codeHandlerKey)) != 1 {
 			w.WriteHeader(http.StatusUnauthorized)
 			json.NewEncoder(w).Encode(map[string]string{"error": "Access unauthorized to code handler"})
 			return
