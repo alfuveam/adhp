@@ -3,6 +3,8 @@ services:
     image: ghcr.io/alfuveam/adhp/backend:latest
     container_name: backend-adhp
     restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     # Processo vivo mas travado não sai sozinho (restart: só age quando ele morre):
     # o healthcheck marca "unhealthy" e o autoheal deste compose reinicia, pela label.
     labels:
@@ -43,6 +45,8 @@ services:
     image: ghcr.io/alfuveam/adhp/frontend:latest
     container_name: frontend-adhp
     restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
     # Processo vivo mas travado não sai sozinho (restart: só age quando ele morre):
     # o healthcheck marca "unhealthy" e o autoheal deste compose reinicia, pela label.
     labels:
