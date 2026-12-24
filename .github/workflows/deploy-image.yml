@@ -49,6 +49,7 @@ jobs:
 
       # Login no GitHub Container Registry
       - name: Login to GitHub Container Registry
+        if: github.event_name != 'pull_request'
         uses: docker/login-action@v1
         with:
           registry: ghcr.io
@@ -78,6 +79,7 @@ jobs:
 
       # Publicar as imagens Docker no GitHub Packages
       - name: Push Docker images to GitHub Packages
+        if: github.event_name != 'pull_request'
         run: |
           # Obtém o hash do commit
           COMMIT_HASH=${{ github.sha }}
