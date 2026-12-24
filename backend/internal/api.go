@@ -49,7 +49,7 @@ func (s *APIServer) Run() error {
 	})
 
 	router.HandleFunc("POST /v1/recovery/reset", func(w http.ResponseWriter, r *http.Request) {
-		controller.ResetPassword(w, r, s.queries)
+		controller.ResetPassword(w, r, s.queries, s.pool)
 	})
 
 	router.HandleFunc("POST /v1/confirm_email", func(w http.ResponseWriter, r *http.Request) {

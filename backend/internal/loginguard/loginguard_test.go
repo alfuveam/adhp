@@ -2,6 +2,7 @@ package loginguard
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"testing"
 	"time"
@@ -43,6 +44,7 @@ func TestLockout(t *testing.T) {
 	t.Cleanup(func() {
 		db.Exec(ctx, `DELETE FROM login_failures WHERE subject = $1`, who)
 		db.Exec(ctx, `DELETE FROM login_notices WHERE subject = $1`, who)
+		db.Exec(ctx, `DELETE FROM login_known_ips WHERE subject = $1`, who)
 	})
 
 	for i := 1; i <= MaxFailures; i++ {
@@ -78,5 +80,25 @@ func TestLockout(t *testing.T) {
 	Reset(ctx, db, who, ip)
 	if Locked(ctx, db, who, ip) {
 		t.Fatal("Reset não liberou")
+	}
+
+	// Ataque espalhado: poucos erros por IP, AccountFailures no total.
+	for i := 1; i <= AccountFailures; i++ {
+		if Locked(ctx, db, who, other) {
+			t.Fatalf("bloqueou a conta antes do erro %d", i)
+		}
+		if got := Fail(ctx, db, who, fmt.Sprintf("198.51.100.%d", i)); got != (i == AccountFailures) {
+			t.Fatalf("erro %d espalhado: avisar = %v", i, got)
+		}
+	}
+	if !Locked(ctx, db, who, other) {
+		t.Fatal("IP desconhecido devia estar bloqueado")
+	}
+	if Locked(ctx, db, who, ip) {
+		t.Fatal("bloqueou o IP de onde o dono já entrou")
+	}
+	Reset(ctx, db, who, other)
+	if Locked(ctx, db, who, other) {
+		t.Fatal("trocar a senha devia liberar o IP")
 	}
 }

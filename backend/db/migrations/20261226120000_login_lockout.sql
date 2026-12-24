@@ -16,6 +16,15 @@ CREATE TABLE IF NOT EXISTS login_notices (
   sent_at  timestamptz NOT NULL DEFAULT now()
 );
 
+-- IPs de onde cada conta já entrou: continuam aceitos durante um ataque espalhado por muitos IPs.
+CREATE TABLE IF NOT EXISTS login_known_ips (
+  subject        text        NOT NULL,
+  ip             text        NOT NULL,
+  last_login_at  timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (subject, ip)
+);
+
 -- +goose Down
+DROP TABLE IF EXISTS login_known_ips;
 DROP TABLE IF EXISTS login_notices;
 DROP TABLE IF EXISTS login_failures;

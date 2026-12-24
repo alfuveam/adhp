@@ -211,7 +211,7 @@ var loginLockedTmpl = template.Must(template.New("login_locked").Parse(`<!DOCTYP
 <table role="presentation" width="480" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border:1px solid #dce1d9;border-radius:8px">
 <tr><td style="padding:28px">
 <h1 style="margin:0 0 12px;font-size:20px;color:#1e293b">Tentativa de acesso à sua conta - ADHP</h1>
-<p style="margin:0 0 16px;font-size:14px;line-height:1.5">Olá, {{.Name}}. Alguém errou a senha da sua conta várias vezes seguidas. Por segurança, bloqueamos novas tentativas vindas desse endereço por 30 minutos.</p>
+<p style="margin:0 0 16px;font-size:14px;line-height:1.5">Olá, {{.Name}}. Alguém errou a senha da sua conta várias vezes seguidas. Por segurança, bloqueamos por 30 minutos as tentativas suspeitas.</p>
 <p style="margin:0 0 16px;font-size:14px;line-height:1.5"><strong>Quando:</strong> {{.At}} (horário de Brasília)<br><strong>Endereço IP:</strong> {{.IP}}</p>
 <p style="margin:0 0 16px;font-size:14px;line-height:1.5"><strong>Foi você?</strong> Então não precisa fazer nada. Se esqueceu a senha, crie uma nova pelo botão abaixo.</p>
 <p style="margin:0 0 20px;font-size:14px;line-height:1.5"><strong>Não foi você?</strong> Essas tentativas não entraram na conta. Mesmo assim, recomendamos trocar a senha por uma que você não use em nenhum outro site.</p>
