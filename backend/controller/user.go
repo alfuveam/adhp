@@ -12,9 +12,11 @@ import (
 
 	"github.com/alfuveam/adhp/backend/config"
 	"github.com/alfuveam/adhp/backend/generated"
+	"github.com/alfuveam/adhp/backend/internal/loginguard"
 	"github.com/alfuveam/adhp/backend/internal/turnstile"
 	"github.com/alfuveam/adhp/backend/models"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -89,7 +91,7 @@ func CreateAndSignJWT(userJWT *models.UserJwt) (string, error) {
 	return ss, nil
 }
 
-func OnLogin(w http.ResponseWriter, r *http.Request, q *generated.Queries) {
+func OnLogin(w http.ResponseWriter, r *http.Request, q *generated.Queries, db loginguard.DB) {
 	var body AuthRequest
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		w.WriteHeader(http.StatusBadRequest)
@@ -105,9 +107,19 @@ func OnLogin(w http.ResponseWriter, r *http.Request, q *generated.Queries) {
 	}
 	req := body.User
 
+	ip, subject := clientIP(r), loginguard.Subject("", req.Email)
+	if loginguard.Locked(r.Context(), db, subject, ip) {
+		w.WriteHeader(http.StatusTooManyRequests)
+		json.NewEncoder(w).Encode(ErroOnLogin{Error: loginguard.Message})
+		return
+	}
+
 	user, err := q.OnLoginCheckEmailAndPasswordUser(context.Background(), req.Email)
 
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			loginguard.Fail(r.Context(), db, subject, ip)
+		}
 		w.WriteHeader(http.StatusBadRequest)
 		json.NewEncoder(w).Encode(ErroOnLogin{
 			Error: "Invalid user",
@@ -119,12 +131,17 @@ func OnLogin(w http.ResponseWriter, r *http.Request, q *generated.Queries) {
 
 	if err != nil {
 		log.Println("bcrypt.CompareHashAndPassword: ", err)
+		if loginguard.Fail(r.Context(), db, subject, ip) && loginguard.ClaimNotice(r.Context(), db, subject) {
+			notifyLoginLocked(user.Email, user.Completename, ip)
+		}
 		w.WriteHeader(http.StatusBadRequest)
 		json.NewEncoder(w).Encode(ErroOnLogin{
 			Error: "Invalid password",
 		})
 		return
 	}
+
+	loginguard.Reset(r.Context(), db, subject, ip)
 
 	userJWT := models.UserJwt{
 		Id:       user.ID.String(),
