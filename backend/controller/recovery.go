@@ -17,6 +17,7 @@ import (
 
 	"github.com/alfuveam/adhp/backend/config"
 	"github.com/alfuveam/adhp/backend/generated"
+	"github.com/alfuveam/adhp/backend/internal/loginguard"
 	"github.com/alfuveam/adhp/backend/internal/mail"
 	"github.com/alfuveam/adhp/backend/internal/turnstile"
 	"github.com/jackc/pgx/v5"
@@ -138,7 +139,7 @@ func RequestPasswordRecovery(w http.ResponseWriter, r *http.Request, q *generate
 }
 
 // ResetPassword troca a senha usando o código recebido por e-mail.
-func ResetPassword(w http.ResponseWriter, r *http.Request, q *generated.Queries) {
+func ResetPassword(w http.ResponseWriter, r *http.Request, q *generated.Queries, db loginguard.DB) {
 	var req RecoveryResetRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeRecovery(w, http.StatusBadRequest, RecoveryResponse{Error: "Requisição com payload inválido"})
@@ -180,6 +181,7 @@ func ResetPassword(w http.ResponseWriter, r *http.Request, q *generated.Queries)
 		return
 	}
 	_ = q.DeletePasswordRecovery(ctx, user.ID)
+	loginguard.Reset(ctx, db, loginguard.Subject("", user.Email), clientIP(r))
 
 	writeRecovery(w, http.StatusOK, RecoveryResponse{Message: "Senha alterada. Você já pode entrar com a nova senha."})
 }

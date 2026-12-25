@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/alfuveam/adhp/backend/config"
-	"github.com/alfuveam/adhp/backend/generated"
 	"github.com/alfuveam/adhp/backend/internal"
 	"github.com/alfuveam/adhp/backend/internal/migrations"
 	"github.com/alfuveam/go-kit/resilience"
@@ -66,6 +65,6 @@ func main() {
 	}
 	log.Println("migrations applied")
 
-	server := internal.NewAPIServer(port, generated.New(pool))
+	server := internal.NewAPIServer(port, pool)
 	server.Run()
 }

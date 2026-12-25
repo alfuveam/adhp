@@ -16,25 +16,28 @@ import (
 	"github.com/alfuveam/adhp/backend/generated"
 	"github.com/alfuveam/go-kit/resilience"
 	"github.com/alfuveam/adhp/backend/models"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type APIServer struct {
 	addr    string
 	db      *sql.DB
 	queries *generated.Queries
+	pool    *pgxpool.Pool
 }
 
-func NewAPIServer(addr string, queries *generated.Queries) *APIServer {
+func NewAPIServer(addr string, pool *pgxpool.Pool) *APIServer {
 	return &APIServer{
 		addr:    addr,
-		queries: queries,
+		queries: generated.New(pool),
+		pool:    pool,
 	}
 }
 
 func (s *APIServer) Run() error {
 	router := http.NewServeMux()
 	router.HandleFunc("POST /v1/login", func(w http.ResponseWriter, r *http.Request) {
-		controller.OnLogin(w, r, s.queries)
+		controller.OnLogin(w, r, s.queries, s.pool)
 	})
 
 	router.HandleFunc("POST /v1/registeraccount", func(w http.ResponseWriter, r *http.Request) {
@@ -46,7 +49,7 @@ func (s *APIServer) Run() error {
 	})
 
 	router.HandleFunc("POST /v1/recovery/reset", func(w http.ResponseWriter, r *http.Request) {
-		controller.ResetPassword(w, r, s.queries)
+		controller.ResetPassword(w, r, s.queries, s.pool)
 	})
 
 	router.HandleFunc("POST /v1/confirm_email", func(w http.ResponseWriter, r *http.Request) {

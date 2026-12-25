@@ -204,3 +204,28 @@ func SendConfirmationLink(to, name, link string, hours int) error {
 	}
 	return Send(to, "Confirme seu e-mail - ADHP", buf.String())
 }
+
+var loginLockedTmpl = template.Must(template.New("login_locked").Parse(`<!DOCTYPE html>
+<html lang="pt-BR"><body style="margin:0;padding:24px;background:#f5f7f4;font-family:Arial,Helvetica,sans-serif;color:#1e293b">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
+<table role="presentation" width="480" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border:1px solid #dce1d9;border-radius:8px">
+<tr><td style="padding:28px">
+<h1 style="margin:0 0 12px;font-size:20px;color:#1e293b">Tentativa de acesso à sua conta - ADHP</h1>
+<p style="margin:0 0 16px;font-size:14px;line-height:1.5">Olá, {{.Name}}. Alguém errou a senha da sua conta várias vezes seguidas. Por segurança, bloqueamos por 30 minutos as tentativas suspeitas.</p>
+<p style="margin:0 0 16px;font-size:14px;line-height:1.5"><strong>Quando:</strong> {{.At}} (horário de Brasília)<br><strong>Endereço IP:</strong> {{.IP}}</p>
+<p style="margin:0 0 16px;font-size:14px;line-height:1.5"><strong>Foi você?</strong> Então não precisa fazer nada. Se esqueceu a senha, crie uma nova pelo botão abaixo.</p>
+<p style="margin:0 0 20px;font-size:14px;line-height:1.5"><strong>Não foi você?</strong> Essas tentativas não entraram na conta. Mesmo assim, recomendamos trocar a senha por uma que você não use em nenhum outro site.</p>
+<p style="margin:0 0 20px;text-align:center"><a href="{{.Link}}" style="display:inline-block;padding:12px 22px;background:#285b75;color:#ffffff;text-decoration:none;font-weight:bold;border-radius:6px;font-size:14px">Trocar minha senha</a></p>
+<p style="margin:0;font-size:13px;line-height:1.5;color:#475569">Nunca pedimos sua senha por e-mail.</p>
+</td></tr></table></td></tr></table>
+</body></html>`))
+
+// SendLoginLocked avisa que o login foi bloqueado por erros de senha.
+func SendLoginLocked(to, name, ip, link string, at time.Time) error {
+	var buf bytes.Buffer
+	data := struct{ Name, IP, Link, At string }{name, ip, link, at.In(time.FixedZone("BRT", -3*60*60)).Format("02/01/2006 às 15:04")}
+	if err := loginLockedTmpl.Execute(&buf, data); err != nil {
+		return err
+	}
+	return Send(to, "Tentativa de acesso à sua conta - ADHP", buf.String())
+}
