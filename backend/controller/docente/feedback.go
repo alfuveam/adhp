@@ -1,26 +1,31 @@
 package docente
 
 import (
-	"context"
-	"encoding/json"
 	"net/http"
 
+	"github.com/alfuveam/adhp/backend/controller/staff"
 	"github.com/alfuveam/adhp/backend/generated"
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func RemoveFeedback(w http.ResponseWriter, r *http.Request, queries *generated.Queries) {
-	var uuidFeedback pgtype.UUID
-	uuidFeedback.Scan(r.PathValue("id"))
-
-	_, err := queries.DeleteFeedback(context.Background(), uuidFeedback)
+// RemoveFeedback arquiva a dica; no histórico é uma alteração do exercício.
+func RemoveFeedback(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool) {
+	id, err := staff.PathID(r)
 	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]string{
-			"error": err.Error(),
-		})
+		staff.WriteError(w, err)
 		return
 	}
-
+	ctx := r.Context()
+	feedback, err := generated.New(pool).GetFeedbackById(ctx, id)
+	if err != nil {
+		staff.WriteError(w, err)
+		return
+	}
+	err = staff.Change(ctx, pool, staff.Action{Actor: staff.Actor(r), Name: "feedback.delete", Entity: "exercicio", ID: feedback.ExerciciosBaseID},
+		func(q *generated.Queries) error { return q.ArchiveFeedback(ctx, id) })
+	if err != nil {
+		staff.WriteError(w, err)
+		return
+	}
 	w.WriteHeader(http.StatusOK)
 }

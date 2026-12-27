@@ -78,27 +78,6 @@ export default defineNuxtPlugin(() => {
             navigateTo('/account/login');
           }
         },
-
-        getUserTypeFromJWT() : number {
-          const token = this.getToken();
-          if (!token) {
-            return 0;
-          }
-          const parsedToken = this.parseJwt(token);
-          if (parsedToken.User && parsedToken.User.usertype) {
-            return parsedToken.User.usertype;
-          } else {
-            return 0;
-          }
-        },
-
-        isDocente() : boolean {
-          return this.getUserTypeFromJWT() === Number(useRuntimeConfig().public.USER_TYPE_DOCENTE);
-        },
-
-        isDiscente() : boolean {
-          return this.getUserTypeFromJWT() === Number(useRuntimeConfig().public.USER_TYPE_DISCENTE);
-        },
       }
     }
   }

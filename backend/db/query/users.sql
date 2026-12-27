@@ -7,10 +7,10 @@
     SELECT id FROM users WHERE email = $1 AND password = $2;
     
 -- name: OnLoginCheckEmailAndPasswordUser :one
-    SELECT id, completename, email, password, createat, lastlogin, usertype, repeticao_espacada_minutos, email_confirmed FROM users WHERE email = $1;
+    SELECT * FROM users WHERE email = $1;
 
 -- name: GetUserById :one
-    SELECT id, completename, email, password, createat, lastlogin, usertype, repeticao_espacada_minutos, email_confirmed FROM users WHERE id = $1;
+    SELECT * FROM users WHERE id = $1;
 
 -- name: UpdateUserRepeticao :one
     UPDATE users

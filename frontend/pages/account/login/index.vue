@@ -113,6 +113,7 @@ import { z } from 'zod';
 import { useToast } from 'primevue/usetoast';
 
 const { $authService } = useNuxtApp();
+const { refresh, dashboard } = useStaff();
 const toast = useToast();
 const submitting = ref(false);
 const turnstileToken = ref('');
@@ -175,11 +176,8 @@ async function sendLogin() {
 
       await $authService.login(lToken.token);
       if ($authService.isAuthenticated()) {
-        if ($authService.isDiscente()) {
-          navigateTo('/dashboard_discente');
-        } else {
-          navigateTo('/dashboard_docente');
-        }
+        await refresh();
+        navigateTo(dashboard.value);
       }
     } else {
       const errorData = await response.json().catch(() => ({}));

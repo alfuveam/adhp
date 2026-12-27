@@ -168,6 +168,20 @@
 .study-btn-secondary:hover {
   background: #eef3f4;
 }
+.study-btn-primary:disabled,
+.study-btn-secondary:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.admin-field {
+  display: block;
+  margin-top: 0.25rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #93a7ae;
+  border-radius: 8px;
+  background-color: #fff;
+  color: #26332f;
+}
 .study-bg {
   background: #f7f6f2;
 }

@@ -143,6 +143,12 @@ func OnLogin(w http.ResponseWriter, r *http.Request, q *generated.Queries, db lo
 
 	loginguard.Reset(r.Context(), db, subject, ip)
 
+	if user.IsBlocked {
+		w.WriteHeader(http.StatusForbidden)
+		json.NewEncoder(w).Encode(ErroOnLogin{Error: "Conta bloqueada. Fale com a administração."})
+		return
+	}
+
 	userJWT := models.UserJwt{
 		Id:       user.ID.String(),
 		UserType: int(user.Usertype),

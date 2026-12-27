@@ -13,8 +13,8 @@ func studentExercises(base []generated.ExerciciosBase, saved []generated.Exercic
 	ordered := append([]generated.ExerciciosBase(nil), base...)
 	sort.SliceStable(ordered, func(i, j int) bool { return ordered[i].OrderIndex < ordered[j].OrderIndex })
 	result := make([]models.ExercicioDashboardDiscente, 0, len(ordered))
-	for _, exercise := range ordered {
-		data := models.ExercicioDataDiscente{Id: exercise.ID.String(), Name: exercise.Titulo, OrderIndex: exercise.OrderIndex, Habilitado: exercise.OrderIndex == 1}
+	for i, exercise := range ordered {
+		data := models.ExercicioDataDiscente{Id: exercise.ID.String(), Name: exercise.Titulo, OrderIndex: exercise.OrderIndex, Habilitado: i == 0}
 		for _, progress := range saved {
 			if progress.ExerciciosBaseID == exercise.ID {
 				data.CodigoRodou = progress.CodigoRodou

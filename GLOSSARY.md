@@ -14,6 +14,18 @@ _Avoid_: Aluno, student, user
 An instructor who authors **Trilha**s, **Lista**s, **Exercício Base**s, and **Feedback**s, and monitors **Discente** progress.
 _Avoid_: Professor, teacher, admin
 
+**Equipe**:
+Everyone holding at least one **Acesso**. A person without any is a **Discente**.
+_Avoid_: Staff, admins
+
+**Acesso**:
+A revocable permission of one person (Dono, Administrador, Docente, Moderação e suporte, Auditor). A person may hold several; what they allow adds up.
+_Avoid_: Role, level, usertype
+
+**Histórico**:
+The record of what the **Equipe** changed, with the values before and after, from which a change can be undone.
+_Avoid_: Audit log, activity
+
 ### Curriculum and Practice
 
 **Trilha**:

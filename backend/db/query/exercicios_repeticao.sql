@@ -14,7 +14,10 @@
     SELECT * FROM exercicios_repeticao WHERE exercicios_base_id = $1 AND created_by_user_id = $2 ORDER BY proxima_repeticao ASC;
 
 -- name: GetExercRepByUserId :many
-    SELECT * FROM exercicios_repeticao WHERE created_by_user_id = $1 ORDER BY proxima_repeticao ASC;
+    SELECT * FROM exercicios_repeticao r WHERE r.created_by_user_id = $1
+      AND EXISTS (SELECT 1 FROM exercicios_base e JOIN lista l ON l.id = e.lista_id JOIN trilha t ON t.id = l.trilha_id
+        WHERE e.id = r.exercicios_base_id AND NOT e.archived AND NOT l.archived AND NOT t.archived)
+    ORDER BY r.proxima_repeticao ASC;
 
 -- name: UpdateExercRep :one
     UPDATE exercicios_repeticao

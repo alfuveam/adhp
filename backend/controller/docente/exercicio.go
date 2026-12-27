@@ -9,10 +9,11 @@ import (
 	"time"
 
 	"github.com/alfuveam/adhp/backend/config"
+	"github.com/alfuveam/adhp/backend/controller/staff"
 	"github.com/alfuveam/adhp/backend/generated"
-	"github.com/alfuveam/adhp/backend/models"
 	"github.com/alfuveam/adhp/backend/types"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type FeedbackHandler struct {
@@ -150,224 +151,200 @@ func OnRunTestCode(unitTHandler UnitTestHandler, codeHandler CodeHandlerMetricas
 	return testResponse
 }
 
-func AddExercicio(w http.ResponseWriter, r *http.Request, q *generated.Queries) {
+func AddExercicio(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool) {
 	var req ExercicioAdd
-	err := json.NewDecoder(r.Body).Decode(&req)
+	if json.NewDecoder(r.Body).Decode(&req) != nil {
+		staff.WriteError(w, staff.ErrInvalid)
+		return
+	}
+	var uuidLista pgtype.UUID
+	uuidLista.Scan(req.ListaId)
+	// Fechar a página durante os testes não impede a gravação.
+	ctx, actor, queries := context.WithoutCancel(r.Context()), staff.Actor(r), generated.New(pool)
+	lista, err := queries.GetListaById(ctx, uuidLista)
 	if err != nil {
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(map[string]string{
-			"error": "Requisição com payload inválido",
-		})
+		staff.WriteError(w, err)
+		return
+	}
+	trilha, err := queries.GetTrilhaById(ctx, lista.TrilhaID)
+	if err != nil {
+		staff.WriteError(w, err)
 		return
 	}
 
-	user, ok := r.Context().Value(config.MySigningKey).(models.UserJwt)
-	if !ok {
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(map[string]string{
-			"error": "Usuário com ID inválido",
-		})
-		return
-	}
-
-	unitTestHandler := UnitTestHandler{
+	// Os testes rodam antes da transação: podem demorar.
+	testResponse := OnRunTestCode(UnitTestHandler{
 		SourceFromUser:  req.CodigoBase,
 		SourceUnitTeste: req.CodigoTeste,
 		Lista:           req.ListaId,
 		Exercicio:       "exercicio_novo", //	warning
-		Usuario:         user.Id,
-	}
-
-	var uuidLista pgtype.UUID
-	uuidLista.Scan(req.ListaId)
-
-	var uuidUser pgtype.UUID
-	uuidUser.Scan(user.Id)
-
-	lista, _ := q.GetListaById(context.Background(), uuidLista)
-	trilha, _ := q.GetTrilhaById(context.Background(), lista.TrilhaID)
-
-	codeHandler := CodeHandlerMetricas{
-		CreatedByUserId:  uuidUser,
+		Usuario:         actor.String(),
+	}, CodeHandlerMetricas{
+		CreatedByUserId:  actor,
 		TrilhaId:         trilha.ID,
 		ListaId:          uuidLista,
 		ExerciciosBaseId: pgtype.UUID{},
 		LinguagemTipo:    trilha.TipoDaLinguagem,
-	}
-
-	testResponse := OnRunTestCode(unitTestHandler, codeHandler, q)
-
+	}, queries)
 	if !testResponse.OutPutFromUser.Success && !testResponse.OutPutUnitTeste.Success {
 		w.WriteHeader(http.StatusBadRequest)
 		json.NewEncoder(w).Encode(testResponse)
 		return
 	}
 
-	orderIndex, _ := q.GetExerciciosBaseCountByListaId(context.Background(), uuidLista)
-	orderIndex = orderIndex + 1
-
-	exercicio, err := q.CreateExerciciosBase(context.Background(), generated.CreateExerciciosBaseParams{
-		CreatedByUserID: uuidUser,
-		ListaID:         uuidLista,
-		OrderIndex:      orderIndex,
-		Titulo:          req.Titulo,
-		CodigoBase:      req.CodigoBase,
-		CodigoTeste:     req.CodigoTeste,
-		CreateAt:        pgtype.Timestamp{Time: time.Now(), Valid: true},
-		UpdateAt:        pgtype.Timestamp{Time: time.Now(), Valid: true},
-	})
-
-	if err != nil {
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(map[string]string{
-			"error": "resposta com payload inválido",
-		})
-		return
-	}
-
-	for _, feedback := range req.FeedbackHandler {
-		_, err = q.CreateFeedback(context.Background(), generated.CreateFeedbackParams{
-			CreatedByUserID:  uuidUser,
-			ExerciciosBaseID: exercicio.ID,
-			Descricao:        feedback.Descricao,
-			CreateAt:         pgtype.Timestamp{Time: time.Now(), Valid: true},
-			UpdateAt:         pgtype.Timestamp{Time: time.Now(), Valid: true},
-		})
-
-		if err != nil {
-			w.WriteHeader(http.StatusBadRequest)
-			json.NewEncoder(w).Encode(map[string]string{
-				"error": "resposta com payload inválido",
-			})
-			return
+	err = staff.Create(ctx, pool, staff.Action{Actor: actor, Name: "exercicio.create", Entity: "exercicio"}, func(q *generated.Queries) (id pgtype.UUID, err error) {
+		if _, err = q.LockLista(ctx, uuidLista); err != nil {
+			return id, err
 		}
+		position, err := q.UltimaPosicaoExercicio(ctx, uuidLista)
+		if err != nil {
+			return id, err
+		}
+		exercicio, err := q.CreateExerciciosBase(ctx, generated.CreateExerciciosBaseParams{
+			CreatedByUserID: actor,
+			ListaID:         uuidLista,
+			OrderIndex:      position + 1,
+			Titulo:          req.Titulo,
+			CodigoBase:      req.CodigoBase,
+			CodigoTeste:     req.CodigoTeste,
+			CreateAt:        now(),
+			UpdateAt:        now(),
+		})
+		if err != nil {
+			return id, err
+		}
+		for _, feedback := range req.FeedbackHandler {
+			if err = createFeedback(ctx, q, actor, exercicio.ID, feedback.Descricao); err != nil {
+				return id, err
+			}
+		}
+		return exercicio.ID, nil
+	})
+	if err != nil {
+		staff.WriteError(w, err)
+		return
 	}
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(testResponse)
 }
 
-func RemoverExercicio(w http.ResponseWriter, r *http.Request, q *generated.Queries) {
-	var uuidExercicioId pgtype.UUID
-	uuidExercicioId.Scan(r.PathValue("id"))
+func createFeedback(ctx context.Context, q *generated.Queries, actor, exercicio pgtype.UUID, descricao string) error {
+	_, err := q.CreateFeedback(ctx, generated.CreateFeedbackParams{
+		CreatedByUserID:  actor,
+		ExerciciosBaseID: exercicio,
+		Descricao:        descricao,
+		CreateAt:         now(),
+		UpdateAt:         now(),
+	})
+	return err
+}
 
-	_, err := q.DeleteExerciciosBase(context.Background(), uuidExercicioId)
+// RemoverExercicio arquiva: o progresso dos discentes fica guardado, e o histórico pode trazê-lo de volta.
+func RemoverExercicio(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool) {
+	id, err := staff.PathID(r)
 	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]string{
-			"error": err.Error(),
-		})
+		staff.WriteError(w, err)
 		return
 	}
-
+	ctx := r.Context()
+	err = staff.Change(ctx, pool, staff.Action{Actor: staff.Actor(r), Name: "exercicio.delete", Entity: "exercicio", ID: id}, func(q *generated.Queries) error {
+		if _, err := q.GetExerciciosBaseById(ctx, id); err != nil {
+			return err
+		}
+		return q.ArchiveExercicio(ctx, id)
+	})
+	if err != nil {
+		staff.WriteError(w, err)
+		return
+	}
 	w.WriteHeader(http.StatusOK)
 }
 
-func AtualizarExercicio(w http.ResponseWriter, r *http.Request, q *generated.Queries) {
+func AtualizarExercicio(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool) {
 	var req ExercicioManipulador
-	err := json.NewDecoder(r.Body).Decode(&req)
+	if json.NewDecoder(r.Body).Decode(&req) != nil {
+		staff.WriteError(w, staff.ErrInvalid)
+		return
+	}
+	// Fechar a página durante os testes não impede a gravação.
+	ctx, actor, queries := context.WithoutCancel(r.Context()), staff.Actor(r), generated.New(pool)
+	exercicio, err := queries.GetExerciciosBaseById(ctx, req.Id)
 	if err != nil {
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(map[string]string{
-			"error": "Requisição com payload inválido",
-		})
+		staff.WriteError(w, err)
+		return
+	}
+	lista, err := queries.GetListaById(ctx, exercicio.ListaID)
+	if err != nil {
+		staff.WriteError(w, err)
+		return
+	}
+	trilha, err := queries.GetTrilhaById(ctx, lista.TrilhaID)
+	if err != nil {
+		staff.WriteError(w, err)
 		return
 	}
 
-	user, ok := r.Context().Value(config.MySigningKey).(models.UserJwt)
-	if !ok {
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(map[string]string{
-			"error": "Usuário com ID inválido",
-		})
-		return
-	}
-
-	exercicio, _ := q.GetExerciciosBaseById(context.Background(), req.Id)
-
-	unitTestHandler := UnitTestHandler{
+	testResponse := OnRunTestCode(UnitTestHandler{
 		SourceFromUser:  req.CodigoBase,
 		SourceUnitTeste: req.CodigoTeste,
 		Lista:           exercicio.ListaID.String(),
 		Exercicio:       exercicio.ID.String(),
-		Usuario:         user.Id,
-	}
-
-	lista, _ := q.GetListaById(context.Background(), exercicio.ListaID)
-	trilha, _ := q.GetTrilhaById(context.Background(), lista.TrilhaID)
-
-	var uuidUser pgtype.UUID
-	uuidUser.Scan(user.Id)
-
-	codeHandler := CodeHandlerMetricas{
-		CreatedByUserId:  uuidUser,
+		Usuario:         actor.String(),
+	}, CodeHandlerMetricas{
+		CreatedByUserId:  actor,
 		TrilhaId:         trilha.ID,
 		ListaId:          lista.ID,
 		ExerciciosBaseId: exercicio.ID,
 		LinguagemTipo:    trilha.TipoDaLinguagem,
-	}
-
-	testResponse := OnRunTestCode(unitTestHandler, codeHandler, q)
-
+	}, queries)
 	if !testResponse.OutPutFromUser.Success && !testResponse.OutPutUnitTeste.Success {
 		w.WriteHeader(http.StatusBadRequest)
 		json.NewEncoder(w).Encode(testResponse)
 		return
 	}
 
-	_, err = q.UpdateExerciciosBase(context.Background(), generated.UpdateExerciciosBaseParams{
-		ID:              exercicio.ID,
-		CreatedByUserID: exercicio.CreatedByUserID,
-		ListaID:         exercicio.ListaID,
-		OrderIndex:      exercicio.OrderIndex,
-		Titulo:          req.Titulo,
-		CodigoBase:      req.CodigoBase,
-		CodigoTeste:     req.CodigoTeste,
-		UpdateAt:        pgtype.Timestamp{Time: time.Now(), Valid: true},
+	err = staff.Change(ctx, pool, staff.Action{Actor: actor, Name: "exercicio.update", Entity: "exercicio", ID: req.Id}, func(q *generated.Queries) error {
+		// De novo, agora com a linha travada: a ordem pode ter mudado durante os testes.
+		exercicio, err := q.GetExerciciosBaseById(ctx, req.Id)
+		if err != nil {
+			return err
+		}
+		if _, err = q.UpdateExerciciosBase(ctx, generated.UpdateExerciciosBaseParams{
+			ID:              exercicio.ID,
+			CreatedByUserID: exercicio.CreatedByUserID,
+			ListaID:         exercicio.ListaID,
+			OrderIndex:      exercicio.OrderIndex,
+			Titulo:          req.Titulo,
+			CodigoBase:      req.CodigoBase,
+			CodigoTeste:     req.CodigoTeste,
+			UpdateAt:        now(),
+		}); err != nil {
+			return err
+		}
+		for _, feedback := range req.FeedbackHandler {
+			if feedback.Id == "0" {
+				if err = createFeedback(ctx, q, actor, exercicio.ID, feedback.Descricao); err != nil {
+					return err
+				}
+				continue
+			}
+			var uuidFeedback pgtype.UUID
+			uuidFeedback.Scan(feedback.Id)
+			if _, err = q.UpdateFeedbackDescricaoById(ctx, generated.UpdateFeedbackDescricaoByIdParams{
+				ID:               uuidFeedback,
+				Descricao:        feedback.Descricao,
+				UpdateAt:         now(),
+				ExerciciosBaseID: exercicio.ID,
+			}); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(map[string]string{
-			"error": "resposta com payload inválido",
-		})
+		staff.WriteError(w, err)
 		return
 	}
-
-	for _, feedback := range req.FeedbackHandler {
-		if feedback.Id == "0" {
-			_, err = q.CreateFeedback(context.Background(), generated.CreateFeedbackParams{
-				CreatedByUserID:  uuidUser,
-				ExerciciosBaseID: exercicio.ID,
-				Descricao:        feedback.Descricao,
-				CreateAt:         pgtype.Timestamp{Time: time.Now(), Valid: true},
-				UpdateAt:         pgtype.Timestamp{Time: time.Now(), Valid: true},
-			})
-			if err != nil {
-				w.WriteHeader(http.StatusBadRequest)
-				json.NewEncoder(w).Encode(map[string]string{
-					"error": "resposta com payload inválido",
-				})
-				return
-			}
-			continue
-		}
-		var uuidFeedback pgtype.UUID
-		uuidFeedback.Scan(feedback.Id)
-
-		_, err = q.UpdateFeedbackDescricaoById(context.Background(), generated.UpdateFeedbackDescricaoByIdParams{
-			ID:        uuidFeedback,
-			Descricao: feedback.Descricao,
-			UpdateAt:  pgtype.Timestamp{Time: time.Now(), Valid: true},
-		})
-
-		if err != nil {
-			w.WriteHeader(http.StatusBadRequest)
-			json.NewEncoder(w).Encode(map[string]string{
-				"error": "resposta com payload inválido",
-			})
-			return
-		}
-	}
-
 	w.WriteHeader(http.StatusOK)
 	json.NewEncoder(w).Encode(testResponse)
 }
@@ -376,7 +353,7 @@ func GetExercicio(w http.ResponseWriter, r *http.Request, q *generated.Queries) 
 	var uuidExercicioId pgtype.UUID
 	uuidExercicioId.Scan(r.PathValue("id"))
 
-	exercicio, err := q.GetExerciciosBaseById(context.Background(), uuidExercicioId)
+	exercicio, err := q.GetExerciciosBaseById(r.Context(), uuidExercicioId)
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		json.NewEncoder(w).Encode(map[string]string{
@@ -385,7 +362,7 @@ func GetExercicio(w http.ResponseWriter, r *http.Request, q *generated.Queries) 
 		return
 	}
 
-	feedback, _ := q.GetFeedbackByExerciciosBaseId(context.Background(), uuidExercicioId)
+	feedback, _ := q.GetFeedbackByExerciciosBaseId(r.Context(), uuidExercicioId)
 
 	var feedbackManipulador []FeedbackManipulador
 	for _, item := range feedback {
@@ -408,59 +385,34 @@ func GetExercicio(w http.ResponseWriter, r *http.Request, q *generated.Queries) 
 	json.NewEncoder(w).Encode(exercicioManipulador)
 }
 
-func UpdateExercicioIndex(w http.ResponseWriter, r *http.Request, q *generated.Queries) {
+// UpdateExercicioIndex troca o exercício de lugar com o vizinho.
+func UpdateExercicioIndex(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool) {
 	var req ExercicioIndex
-	err := json.NewDecoder(r.Body).Decode(&req)
-	if err != nil {
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(map[string]string{
-			"error": "Requisição com payload inválido",
-		})
+	if json.NewDecoder(r.Body).Decode(&req) != nil || req.PosicoesATrocar == 0 {
+		staff.WriteError(w, staff.ErrInvalid)
 		return
 	}
-
-	exercicio, _ := q.GetExerciciosBaseById(context.Background(), req.ExercicioID)
-
-	//	troca pela posicao do outro exercicio
-	posicaoAtrocarOutroExercicio := exercicio.OrderIndex + req.PosicoesATrocar
-
-	outroExercicio, err := q.GetExercicioByOrderIndexAndListaId(context.Background(), generated.GetExercicioByOrderIndexAndListaIdParams{
-		OrderIndex: posicaoAtrocarOutroExercicio,
-		ListaID:    req.ListaID,
+	ctx := r.Context()
+	err := staff.Change(ctx, pool, staff.Action{Actor: staff.Actor(r), Name: "exercicio.order", Entity: "ordem_exercicios", ID: req.ListaID}, func(q *generated.Queries) error {
+		exercicio, err := q.GetExerciciosBaseById(ctx, req.ExercicioID)
+		if err != nil {
+			return err
+		}
+		if exercicio.ListaID != req.ListaID {
+			return staff.ErrInvalid
+		}
+		outro, err := q.ExercicioVizinho(ctx, generated.ExercicioVizinhoParams{ListaID: req.ListaID, Direcao: int32(req.PosicoesATrocar), Posicao: exercicio.OrderIndex})
+		if err != nil {
+			return err
+		}
+		if err := q.SetExercicioOrdem(ctx, generated.SetExercicioOrdemParams{ID: outro.ID, OrderIndex: exercicio.OrderIndex}); err != nil {
+			return err
+		}
+		return q.SetExercicioOrdem(ctx, generated.SetExercicioOrdemParams{ID: exercicio.ID, OrderIndex: outro.OrderIndex})
 	})
-
 	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]string{
-			"error": err.Error(),
-		})
+		staff.WriteError(w, err)
 		return
 	}
-
-	outroExercicio.OrderIndex = exercicio.OrderIndex
-	q.UpdateExerciciosBase(context.Background(), generated.UpdateExerciciosBaseParams{
-		ID:              outroExercicio.ID,
-		CreatedByUserID: outroExercicio.CreatedByUserID,
-		ListaID:         outroExercicio.ListaID,
-		OrderIndex:      outroExercicio.OrderIndex,
-		Titulo:          outroExercicio.Titulo,
-		CodigoBase:      outroExercicio.CodigoBase,
-		CodigoTeste:     outroExercicio.CodigoTeste,
-		UpdateAt:        pgtype.Timestamp{Time: time.Now(), Valid: true},
-	})
-
-	//  altera para a nova posicao do exercicio
-	exercicio.OrderIndex = posicaoAtrocarOutroExercicio
-	q.UpdateExerciciosBase(context.Background(), generated.UpdateExerciciosBaseParams{
-		ID:              exercicio.ID,
-		CreatedByUserID: exercicio.CreatedByUserID,
-		ListaID:         exercicio.ListaID,
-		OrderIndex:      exercicio.OrderIndex,
-		Titulo:          exercicio.Titulo,
-		CodigoBase:      exercicio.CodigoBase,
-		CodigoTeste:     exercicio.CodigoTeste,
-		UpdateAt:        pgtype.Timestamp{Time: time.Now(), Valid: true},
-	})
-
 	w.WriteHeader(http.StatusOK)
 }

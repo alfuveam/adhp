@@ -61,8 +61,6 @@ jobs:
         working-directory: ./frontend
         run: |
           echo "NUXT_PUBLIC_NUXT_API_URL=${{ vars.NUXT_PUBLIC_NUXT_API_URL }}" >> .env
-          echo "NUXT_PUBLIC_DISCENTE=${{ vars.NUXT_PUBLIC_DISCENTE }}" >> .env
-          echo "NUXT_PUBLIC_DOCENTE=${{ vars.NUXT_PUBLIC_DOCENTE }}" >> .env
           echo "NUXT_USE_MONACO_EDITOR=${{ vars.NUXT_USE_MONACO_EDITOR }}" >> .env
 
       # Gerar arquivos via sqlc

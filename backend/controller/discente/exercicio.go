@@ -213,9 +213,10 @@ func OnDiscenteSubmitExercicio(w http.ResponseWriter, r *http.Request, q *genera
 			})
 		}
 
-		proximoExercicio, _ := q.GetExercicioByOrderIndexAndListaId(context.Background(), generated.GetExercicioByOrderIndexAndListaIdParams{
-			OrderIndex: exercicio.OrderIndex + 1,
-			ListaID:    exercicio.ListaID,
+		proximoExercicio, _ := q.ExercicioVizinho(context.Background(), generated.ExercicioVizinhoParams{
+			ListaID: exercicio.ListaID,
+			Direcao: 1,
+			Posicao: exercicio.OrderIndex,
 		})
 
 		temExercicio, _ := q.CheckIfHasExerciciosDiscenteByExerciciosBaseId(context.Background(), generated.CheckIfHasExerciciosDiscenteByExerciciosBaseIdParams{

@@ -154,9 +154,7 @@
             class="row"
             :to="
               isAuthenticated
-                ? $authService.isDocente()
-                  ? '/dashboard_docente'
-                  : '/dashboard_discente'
+                ? dashboard
                 : '/account/createaccount'
             "
             ><span class="lang">Py</span
@@ -168,9 +166,7 @@
             class="row"
             :to="
               isAuthenticated
-                ? $authService.isDocente()
-                  ? '/dashboard_docente'
-                  : '/dashboard_discente'
+                ? dashboard
                 : '/account/createaccount'
             "
             ><span class="lang" style="background: #e5edf0; color: #3e6a7d">Go</span
@@ -201,9 +197,7 @@
           class="textlink"
           :to="
             isAuthenticated
-              ? $authService.isDocente()
-                ? '/dashboard_docente'
-                : '/dashboard_discente'
+              ? dashboard
               : '/account/login'
           "
           >{{ isAuthenticated ? 'Acessar meu painel' : 'Já tenho acesso de professor' }}
@@ -274,14 +268,9 @@ const route = useRoute();
 const isAuthenticated = ref(false);
 const exampleExecuted = ref(false);
 const { $authService } = useNuxtApp();
+const { dashboard } = useStaff();
 
-const redirectToDashboard = () => {
-  if ($authService.isDocente()) {
-    navigateTo('/dashboard_docente');
-  } else if ($authService.isDiscente()) {
-    navigateTo('/dashboard_discente');
-  }
-};
+const redirectToDashboard = () => navigateTo(dashboard.value);
 
 const checkIsAuthenticated = () => {
   if ($authService.isAuthenticated()) {

@@ -1,107 +1,95 @@
 package docente
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"time"
 
-	"github.com/alfuveam/adhp/backend/config"
+	"github.com/alfuveam/adhp/backend/controller/staff"
 	"github.com/alfuveam/adhp/backend/generated"
 	"github.com/alfuveam/adhp/backend/models"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func AddTrilha(w http.ResponseWriter, r *http.Request, q *generated.Queries) {
+func now() pgtype.Timestamp { return pgtype.Timestamp{Time: time.Now(), Valid: true} }
+
+func AddTrilha(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool) {
 	var req generated.Trilha
-	err := json.NewDecoder(r.Body).Decode(&req)
-	if err != nil {
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(map[string]string{
-			"error": "Requisição com payload inválido",
-		})
+	if json.NewDecoder(r.Body).Decode(&req) != nil {
+		staff.WriteError(w, staff.ErrInvalid)
 		return
 	}
-
-	user, ok := r.Context().Value(config.MySigningKey).(models.UserJwt)
-	if !ok {
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(map[string]string{
-			"error": "Usuário com ID inválido",
+	ctx, actor := r.Context(), staff.Actor(r)
+	err := staff.Create(ctx, pool, staff.Action{Actor: actor, Name: "trilha.create", Entity: "trilha"}, func(q *generated.Queries) (pgtype.UUID, error) {
+		trilha, err := q.CreateTrilha(ctx, generated.CreateTrilhaParams{
+			Name:            req.Name,
+			CreatedByUserID: actor,
+			TipoDaLinguagem: req.TipoDaLinguagem,
+			CreateAt:        now(),
+			UpdateAt:        now(),
 		})
-		return
-	}
-
-	//	convert string to uuid []byte
-	var uuidUser pgtype.UUID
-	uuidUser.Scan(user.Id)
-
-	_, err = q.CreateTrilha(context.Background(), generated.CreateTrilhaParams{
-		Name:            req.Name,
-		CreatedByUserID: uuidUser,
-		TipoDaLinguagem: req.TipoDaLinguagem,
-		CreateAt:        pgtype.Timestamp{Time: time.Now(), Valid: true},
-		UpdateAt:        pgtype.Timestamp{Time: time.Now(), Valid: true},
+		return trilha.ID, err
 	})
-
 	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]string{
-			"error": err.Error(),
-		})
+		staff.WriteError(w, err)
 		return
 	}
-
 	w.WriteHeader(http.StatusCreated)
 }
 
-func UpdateTrilha(w http.ResponseWriter, r *http.Request, q *generated.Queries) {
+func UpdateTrilha(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool) {
 	var req generated.UpdateTrilhaParams
-	err := json.NewDecoder(r.Body).Decode(&req)
-	if err != nil {
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(map[string]string{
-			"error": "Requisição com payload inválido",
-		})
+	if json.NewDecoder(r.Body).Decode(&req) != nil {
+		staff.WriteError(w, staff.ErrInvalid)
 		return
 	}
-
-	trilha, _ := q.GetTrilhaById(context.Background(), req.ID)
-
-	trilha.Name = req.Name
-	trilha.TipoDaLinguagem = req.TipoDaLinguagem
-
-	q.UpdateTrilha(context.Background(), generated.UpdateTrilhaParams{
-		ID:              trilha.ID,
-		CreatedByUserID: trilha.CreatedByUserID,
-		Name:            trilha.Name,
-		Description:     trilha.Description,
-		TipoDaLinguagem: trilha.TipoDaLinguagem,
-		UpdateAt:        pgtype.Timestamp{Time: time.Now(), Valid: true},
+	ctx := r.Context()
+	err := staff.Change(ctx, pool, staff.Action{Actor: staff.Actor(r), Name: "trilha.update", Entity: "trilha", ID: req.ID}, func(q *generated.Queries) error {
+		trilha, err := q.GetTrilhaById(ctx, req.ID)
+		if err != nil {
+			return err
+		}
+		_, err = q.UpdateTrilha(ctx, generated.UpdateTrilhaParams{
+			ID:              trilha.ID,
+			CreatedByUserID: trilha.CreatedByUserID,
+			Name:            req.Name,
+			Description:     trilha.Description,
+			TipoDaLinguagem: req.TipoDaLinguagem,
+			UpdateAt:        now(),
+		})
+		return err
 	})
-
+	if err != nil {
+		staff.WriteError(w, err)
+		return
+	}
 	w.WriteHeader(http.StatusOK)
 }
 
-func RemoveTrilha(w http.ResponseWriter, r *http.Request, q *generated.Queries) {
-	var uuidTrilha pgtype.UUID
-	uuidTrilha.Scan(r.PathValue("id"))
-
-	_, err := q.DeleteTrilha(context.Background(), uuidTrilha)
-
+// RemoveTrilha arquiva: some do site com as listas, e o histórico pode trazê-la de volta.
+func RemoveTrilha(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool) {
+	id, err := staff.PathID(r)
 	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]string{
-			"error": err.Error(),
-		})
+		staff.WriteError(w, err)
 		return
 	}
-
+	ctx := r.Context()
+	err = staff.Change(ctx, pool, staff.Action{Actor: staff.Actor(r), Name: "trilha.delete", Entity: "trilha", ID: id}, func(q *generated.Queries) error {
+		if _, err := q.GetTrilhaById(ctx, id); err != nil {
+			return err
+		}
+		return q.ArchiveTrilha(ctx, id)
+	})
+	if err != nil {
+		staff.WriteError(w, err)
+		return
+	}
 	w.WriteHeader(http.StatusOK)
 }
 
 func GetTrilhasListasExercicios(w http.ResponseWriter, r *http.Request, q *generated.Queries) {
-	trilhas, err := q.GetAllTrilhas(context.Background())
+	trilhas, err := q.GetAllTrilhas(r.Context())
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		json.NewEncoder(w).Encode(map[string]string{
@@ -113,7 +101,7 @@ func GetTrilhasListasExercicios(w http.ResponseWriter, r *http.Request, q *gener
 	var trilhasDashboard []models.TrilhaDashboard
 
 	for _, trilha := range trilhas {
-		listas, err := q.GetListaByTrilhaId(context.Background(), trilha.ID)
+		listas, err := q.GetListaByTrilhaId(r.Context(), trilha.ID)
 		if err != nil {
 			w.WriteHeader(http.StatusInternalServerError)
 			json.NewEncoder(w).Encode(map[string]string{
@@ -125,7 +113,7 @@ func GetTrilhasListasExercicios(w http.ResponseWriter, r *http.Request, q *gener
 		var listasDashboard []models.ListaDashboard
 
 		for _, lista := range listas {
-			exercicios, err := q.GetExerciciosBaseByListaId(context.Background(), lista.ID)
+			exercicios, err := q.GetExerciciosBaseByListaId(r.Context(), lista.ID)
 			if err != nil {
 				w.WriteHeader(http.StatusInternalServerError)
 				json.NewEncoder(w).Encode(map[string]string{
@@ -168,7 +156,7 @@ func GetTrilhaById(w http.ResponseWriter, r *http.Request, q *generated.Queries)
 	var uuidTrilha pgtype.UUID
 	uuidTrilha.Scan(r.PathValue("id"))
 
-	trilha, err := q.GetTrilhaById(context.Background(), uuidTrilha)
+	trilha, err := q.GetTrilhaById(r.Context(), uuidTrilha)
 	if err != nil {
 		w.WriteHeader(http.StatusInternalServerError)
 		json.NewEncoder(w).Encode(map[string]string{

@@ -18,7 +18,8 @@
             <NuxtLink to="/account/createaccount" class="button">Criar conta</NuxtLink>
           </template>
           <template v-else>
-            <button class="button" @click="dashboardRedirec">Meus estudos</button>
+            <NuxtLink v-if="adminHome" :to="adminHome">Administração</NuxtLink>
+            <NuxtLink :to="dashboard" class="button">{{ can('trilhas') ? 'Trilhas' : 'Meus estudos' }}</NuxtLink>
             <button class="nav-logout" @click="logout">Sair</button>
           </template>
         </nav>
@@ -39,26 +40,18 @@
 import { ref, watch, onMounted } from 'vue';
 
 const isAuthenticated = ref(false);
-const userRole = ref<string | null>(null);
 const route = useRoute();
 const { $authService } = useNuxtApp();
-
-const dashboardRedirec = () => {
-  if ($authService.isDocente()) {
-    navigateTo("/dashboard_docente");
-  } else if ($authService.isDiscente()) {
-    navigateTo("/dashboard_discente");
-  }
-};
+const { me, refresh, can, dashboard, adminHome } = useStaff();
 
 const logout = () => {
   $authService.logout();
   isAuthenticated.value = false;
-  userRole.value = null;
+  me.value = null;
   navigateTo("/account/login");
 };
 
-const checkIsAuthenticated = () => {
+const checkIsAuthenticated = async () => {
   if ($authService.isAuthenticated()) {
     const token = $authService.getToken() || '';
     try {
@@ -71,19 +64,9 @@ const checkIsAuthenticated = () => {
     }
   }
 
-  const isAuth = $authService.isAuthenticated();
-  isAuthenticated.value = isAuth;
-  if (isAuth) {
-    if ($authService.isDocente()) {
-      userRole.value = 'Docente';
-    } else if ($authService.isDiscente()) {
-      userRole.value = 'Discente';
-    } else {
-      userRole.value = 'Usuário';
-    }
-  } else {
-    userRole.value = null;
-  }
+  isAuthenticated.value = $authService.isAuthenticated();
+  await refresh();
+  isAuthenticated.value = $authService.isAuthenticated(); // a conta pode ter sido bloqueada
 };
 
 watch(route, () => {
