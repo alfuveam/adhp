@@ -28,6 +28,7 @@
         </div>
 
         <button
+          v-if="altera"
           @click="formManipulador()"
           class="study-btn-primary px-5 py-2.5 text-sm font-semibold flex items-center gap-2"
         >
@@ -44,6 +45,7 @@
       <i class="pi pi-folder-open text-4xl text-slate-500 mb-3 block"></i>
       <p class="text-slate-600 text-sm mb-4">Nenhuma trilha cadastrada ainda.</p>
       <button
+        v-if="altera"
         @click="formManipulador()"
         class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold text-slate-800 bg-blue-600 hover:bg-blue-500 transition"
       >
@@ -81,7 +83,7 @@
             </div>
           </div>
 
-          <div class="flex items-center gap-2">
+          <div v-if="altera" class="flex items-center gap-2">
             <button
               @click="
                 isUpdateDialog = true;
@@ -138,7 +140,7 @@
                       </div>
                     </div>
 
-                    <div class="flex flex-wrap items-center gap-2">
+                    <div v-if="altera" class="flex flex-wrap items-center gap-2">
                       <button
                         @click="editListaName(lista, true)"
                         class="px-3 py-1.5 rounded-lg text-sm font-semibold text-slate-600 bg-[#ffffff] border border-[#dce1d9] hover:bg-[#ffffff] transition"
@@ -177,7 +179,7 @@
                       </template>
                     </Column>
 
-                    <Column header="Ações" style="width: 14rem; text-align: right">
+                    <Column v-if="altera" header="Ações" style="width: 14rem; text-align: right">
                       <template #body="{ node }">
                         <div class="flex items-center justify-end gap-1.5">
                           <NuxtLink
@@ -215,7 +217,7 @@
                     </Column>
                   </TreeTable>
 
-                  <div class="pt-4 border-t border-[#dce1d9] flex justify-end">
+                  <div v-if="altera" class="pt-4 border-t border-[#dce1d9] flex justify-end">
                     <NuxtLink
                       :to="`/dashboard_docente/exercicio/adicionar/${trilha.tipo_da_linguagem}/${lista.id}`"
                     >
@@ -232,7 +234,7 @@
             </AccordionPanel>
           </Accordion>
 
-          <div class="pt-2 flex justify-center">
+          <div v-if="altera" class="pt-2 flex justify-center">
             <button
               @click="addLista(trilha.id)"
               class="study-btn-secondary px-4 py-2 text-sm flex items-center gap-2"
@@ -245,7 +247,7 @@
       </div>
     </div>
 
-    <div class="flex justify-center pt-2">
+    <div v-if="altera" class="flex justify-center pt-2">
       <button
         @click="formManipulador()"
         class="study-btn-primary px-6 py-3 text-sm flex items-center gap-2"
@@ -277,6 +279,11 @@ const trilhaID = ref('');
 
 const trilhas = ref<Trilha[]>([]);
 const { $authService } = useNuxtApp();
+const { can } = useStaff();
+// Só depois de montar: o servidor desenha a página sem saber o acesso.
+const montado = ref(false);
+onMounted(() => (montado.value = true));
+const altera = computed(() => montado.value && can('trilhas', 'write'));
 
 const formManipulador = () => {
   isUpdateDialog.value = false;
@@ -308,7 +315,7 @@ const onRemoveExercicioById = async (exercicios_id: string) => {
 
 const removerExercicio = (exercicio_id: string) => {
   confirm.require({
-    message: 'Você deseja realmente remover este exercício?',
+    message: 'Remover este exercício? O progresso dos discentes fica guardado, e um administrador pode trazê-lo de volta pelo histórico.',
     header: 'Confirmação de Exclusão',
     icon: 'pi pi-exclamation-triangle',
     rejectLabel: 'Cancelar',
@@ -332,7 +339,7 @@ const removerExercicio = (exercicio_id: string) => {
 
 const confirmarRemoverLista = (lista_id: string) => {
   confirm.require({
-    message: 'Você deseja remover esta lista de exercícios?',
+    message: 'Remover esta lista e seus exercícios? Um administrador pode trazê-la de volta pelo histórico.',
     header: 'Confirmação de Exclusão',
     icon: 'pi pi-exclamation-triangle',
     rejectLabel: 'Cancelar',
@@ -425,7 +432,7 @@ const getTrilhasListaExercicios = async () => {
 
 const confirmarRemoverTrilha = (trilha_id: string) => {
   confirm.require({
-    message: 'Você deseja realmente remover esta trilha completa e todas suas listas?',
+    message: 'Remover esta trilha e todas as suas listas? Um administrador pode trazê-la de volta pelo histórico.',
     header: 'Zona de Perigo',
     icon: 'pi pi-exclamation-triangle',
     rejectLabel: 'Cancelar',

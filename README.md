@@ -25,8 +25,6 @@ Altere no arquivo ``nginx/nginx.dev.conf`` o endereço IP local **10.0.0.156** p
 Crie o arquivo **.env** na pasta ``/frontend`` e coloque as configurações abaixo, altere ao seu gosto.
 
 	NUXT_PUBLIC_NUXT_API_URL="http://api.localhost"
-	NUXT_PUBLIC_DISCENTE=1
-	NUXT_PUBLIC_DOCENTE=2
 	NUXT_USE_MONACO_EDITOR=true
 
 ### Docker
@@ -86,11 +84,15 @@ Com as variáveis de ambientes então configuradas usando o export, abra o termi
 
 Pronto as tabelas são criadas usando o gerenciador de migração Goose.
 
-#### Alterando o tipo do usuário de discente para docente
+#### Acessos da equipe
 
-É utilizado o **usertype** para definir qual o tipo do usuário, sendo ele discente (1) ou docente (2). Para alterar execute a comando abaixo alterando o email de cadastro e o nivel de acesso com o **usertype**, utilize o terminal configurado com as variáveis de ambiente mencionadas anteriormente.
+Toda conta nova é de discente. Os acessos da equipe ficam na tabela **user_access** e se somam: Dono, Administrador, Docente, Moderação e suporte, e Auditor. Eles são dados e revogados no site, em **Administração > Equipe**, e valem na hora. O **usertype** não é mais lido.
 
-	PGPASSWORD="$DATABASE_PASSWORD" psql -h "$DATABASE_HOST" -p "$DATABASE_PORT" -U "$DATABASE_USER" -d "$DATABASE_NAME" -c "UPDATE users SET usertype = 2 WHERE email = 'admin@admin.com';"
+O primeiro Dono é criado no banco. Altere o email de cadastro e use o terminal configurado com as variáveis de ambiente mencionadas anteriormente.
+
+	PGPASSWORD="$DATABASE_PASSWORD" psql -h "$DATABASE_HOST" -p "$DATABASE_PORT" -U "$DATABASE_USER" -d "$DATABASE_NAME" -c "INSERT INTO user_access (user_id, ability) SELECT id, 'owner' FROM users WHERE email = 'admin@admin.com';"
+
+O que a equipe altera fica em **Administração > Histórico**, onde Donos e Administradores podem desfazer uma alteração, as marcadas ou todas as de uma pessoa em um período. Excluir uma trilha, lista, exercício ou feedback arquiva: some do site, e o progresso dos discentes fica guardado.
 
 # Go
 

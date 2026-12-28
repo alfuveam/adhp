@@ -45,11 +45,10 @@ const emailConfirmed = useState<boolean | null>('emailConfirmed', () => null);
 const state = ref<'loading' | 'ok' | 'error'>('loading');
 const message = ref('');
 const isAuthenticated = ref(false);
-const dashboard = ref('/dashboard_discente');
+const { dashboard } = useStaff();
 
 onMounted(async () => {
   isAuthenticated.value = $authService.isAuthenticated();
-  if ($authService.isDocente()) dashboard.value = '/dashboard_docente';
 
   const token = String(route.query.token || '');
   if (!token) {

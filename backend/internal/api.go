@@ -3,7 +3,6 @@ package internal
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"log"
 	"net/http"
 	"strings"
@@ -13,9 +12,9 @@ import (
 	"github.com/alfuveam/adhp/backend/controller"
 	"github.com/alfuveam/adhp/backend/controller/discente"
 	"github.com/alfuveam/adhp/backend/controller/docente"
+	"github.com/alfuveam/adhp/backend/controller/staff"
 	"github.com/alfuveam/adhp/backend/generated"
 	"github.com/alfuveam/go-kit/resilience"
-	"github.com/alfuveam/adhp/backend/models"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -34,7 +33,8 @@ func NewAPIServer(addr string, pool *pgxpool.Pool) *APIServer {
 	}
 }
 
-func (s *APIServer) Run() error {
+// Handler monta as rotas da API.
+func (s *APIServer) Handler() http.Handler {
 	router := http.NewServeMux()
 	router.HandleFunc("POST /v1/login", func(w http.ResponseWriter, r *http.Request) {
 		controller.OnLogin(w, r, s.queries, s.pool)
@@ -109,72 +109,30 @@ func (s *APIServer) Run() error {
 		discente.MetricasInicioRepeticao(w, r, s.queries)
 	})
 
-	//	Docente
-	docenteRouter := http.NewServeMux()
-	docenteRouter.HandleFunc("POST /v1/add_trilha", func(w http.ResponseWriter, r *http.Request) {
-		docente.AddTrilha(w, r, s.queries)
-	})
+	// Trilhas, listas, exercícios e feedbacks: o auditor só lê.
+	consulta := func(pattern string, h func(http.ResponseWriter, *http.Request, *generated.Queries)) {
+		loggedRouter.HandleFunc(pattern, staff.Require(s.queries, staff.Trilhas, staff.Read, func(w http.ResponseWriter, r *http.Request) { h(w, r, s.queries) }))
+	}
+	altera := func(pattern string, h func(http.ResponseWriter, *http.Request, *pgxpool.Pool)) {
+		loggedRouter.HandleFunc(pattern, staff.Require(s.queries, staff.Trilhas, staff.Write, func(w http.ResponseWriter, r *http.Request) { h(w, r, s.pool) }))
+	}
+	altera("POST /v1/add_trilha", docente.AddTrilha)
+	consulta("GET /v1/trilhas_lista_exercicios", docente.GetTrilhasListasExercicios)
+	altera("PUT /v1/update_trilha", docente.UpdateTrilha)
+	consulta("GET /v1/get_trilha/{id}", docente.GetTrilhaById)
+	altera("DELETE /v1/remover_trilha/{id}", docente.RemoveTrilha)
+	altera("POST /v1/add_lista", docente.AddLista)
+	altera("PUT /v1/update_lista", docente.UpdateLista)
+	altera("DELETE /v1/remove_lista/{id}", docente.RemoveLista)
+	altera("PUT /v1/update_lista_index", docente.UpdateListaIndex)
+	altera("POST /v1/adicionar_exericicio", docente.AddExercicio)
+	altera("DELETE /v1/remover_exercicio/{id}", docente.RemoverExercicio)
+	altera("POST /v1/atualizar_exericicio", docente.AtualizarExercicio)
+	consulta("GET /v1/exercicio/{id}", docente.GetExercicio)
+	altera("PUT /v1/update_exercicio_index", docente.UpdateExercicioIndex)
+	altera("DELETE /v1/remove_feedback/{id}", docente.RemoveFeedback)
 
-	docenteRouter.HandleFunc("GET /v1/trilhas_lista_exercicios", func(w http.ResponseWriter, r *http.Request) {
-		docente.GetTrilhasListasExercicios(w, r, s.queries)
-	})
-
-	docenteRouter.HandleFunc("PUT /v1/update_trilha", func(w http.ResponseWriter, r *http.Request) {
-		docente.UpdateTrilha(w, r, s.queries)
-	})
-
-	docenteRouter.HandleFunc("GET /v1/get_trilha/{id}", func(w http.ResponseWriter, r *http.Request) {
-		docente.GetTrilhaById(w, r, s.queries)
-	})
-
-	docenteRouter.HandleFunc("DELETE /v1/remover_trilha/{id}", func(w http.ResponseWriter, r *http.Request) {
-		docente.RemoveTrilha(w, r, s.queries)
-	})
-
-	docenteRouter.HandleFunc("POST /v1/add_lista", func(w http.ResponseWriter, r *http.Request) {
-		docente.AddLista(w, r, s.queries)
-	})
-
-	docenteRouter.HandleFunc("PUT /v1/update_lista", func(w http.ResponseWriter, r *http.Request) {
-		docente.UpdateLista(w, r, s.queries)
-	})
-
-	docenteRouter.HandleFunc("DELETE /v1/remove_lista/{id}", func(w http.ResponseWriter, r *http.Request) {
-		docente.RemoveLista(w, r, s.queries)
-	})
-
-	docenteRouter.HandleFunc("PUT /v1/update_lista_index", func(w http.ResponseWriter, r *http.Request) {
-		docente.UpdateListaIndex(w, r, s.queries)
-	})
-
-	docenteRouter.HandleFunc("POST /v1/adicionar_exericicio", func(w http.ResponseWriter, r *http.Request) {
-		docente.AddExercicio(w, r, s.queries)
-	})
-
-	docenteRouter.HandleFunc("DELETE /v1/remover_exercicio/{id}", func(w http.ResponseWriter, r *http.Request) {
-		docente.RemoverExercicio(w, r, s.queries)
-	})
-
-	docenteRouter.HandleFunc("POST /v1/atualizar_exericicio", func(w http.ResponseWriter, r *http.Request) {
-		docente.AtualizarExercicio(w, r, s.queries)
-	})
-
-	docenteRouter.HandleFunc("GET /v1/exercicio/{id}", func(w http.ResponseWriter, r *http.Request) {
-		docente.GetExercicio(w, r, s.queries)
-	})
-
-	docenteRouter.HandleFunc("PUT /v1/update_exercicio_index", func(w http.ResponseWriter, r *http.Request) {
-		docente.UpdateExercicioIndex(w, r, s.queries)
-	})
-
-	docenteRouter.HandleFunc("DELETE /v1/remove_feedback/{id}", func(w http.ResponseWriter, r *http.Request) {
-		docente.RemoveFeedback(w, r, s.queries)
-	})
-
-	// adminRouter := http.NewServeMux()
-	// adminRouter.HandleFunc("POST /v1/func", func(w http.ResponseWriter, r *http.Request) {
-	// 	// controller.func(w, r, db)
-	// })
+	staff.Routes(loggedRouter, s.pool)
 
 	defaultMiddlewareChain := MiddlewareChain(
 		RequestLoggerMiddleware,
@@ -184,22 +142,10 @@ func (s *APIServer) Run() error {
 	authMiddlewareChain := MiddlewareChain(
 		RequestLoggerMiddleware,
 		CorsMiddleware,
-		RequireAuthMiddleware,
+		RequireAuthMiddleware(s.queries),
 	)
 
 	router.Handle("/", authMiddlewareChain(loggedRouter))
-
-	docenteMiddlewareChain := MiddlewareChain(
-		DocenteRequereMiddleware,
-	)
-
-	loggedRouter.Handle("/", docenteMiddlewareChain(docenteRouter))
-
-	// adminMiddlewareChain := MiddlewareChain(
-	// 	AdminRequereMiddleware,
-	// )
-
-	// docenteRouter.Handle("/", adminMiddlewareChain(adminRouter))
 
 	// Health fora do log de requisições (o healthcheck do Docker chama a cada 15 s).
 	// Acima de MAX_INFLIGHT_REQUESTS em andamento, 503 rápido em vez de fila infinita.
@@ -209,8 +155,12 @@ func (s *APIServer) Run() error {
 	root.HandleFunc("GET /v1/health", resilience.HealthHandler)
 	root.Handle("/", resilience.LoadShed(resilience.EnvInt("MAX_INFLIGHT_REQUESTS", 200), 3*time.Second, nil)(defaultMiddlewareChain(router)))
 
+	return root
+}
+
+func (s *APIServer) Run() error {
 	// Timeouts do servidor: cliente lento não prende conexão para sempre.
-	server := resilience.Server(s.addr, root)
+	server := resilience.Server(s.addr, s.Handler())
 
 	log.Printf("Server has started %s", s.addr)
 
@@ -235,62 +185,71 @@ func RequestLoggerMiddleware(next http.Handler) http.HandlerFunc {
 	}
 }
 
-func RequireAuthMiddleware(next http.Handler) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		authorization := r.Header.Get("Authorization")
-		if !strings.HasPrefix(authorization, "Bearer ") {
-			http.Error(w, "Unauthorized", http.StatusUnauthorized)
-			return
+// RequireAuthMiddleware exige um token válido de uma conta que ainda existe e não foi bloqueada.
+func RequireAuthMiddleware(q *generated.Queries) Middleware {
+	return func(next http.Handler) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			encodedToken, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+			if !ok {
+				http.Error(w, "Unauthorized", http.StatusUnauthorized)
+				return
+			}
+
+			user, _, err := controller.ValidateJWT(encodedToken)
+			if err != nil {
+				http.Error(w, "Unauthorized", http.StatusUnauthorized)
+				return
+			}
+
+			r = r.WithContext(context.WithValue(r.Context(), config.MySigningKey, user))
+			active, err := q.IsUserActive(r.Context(), staff.Actor(r))
+			if err != nil {
+				log.Printf("RequireAuthMiddleware: %v", err)
+				http.Error(w, "Internal Server Error", http.StatusInternalServerError)
+				return
+			}
+			if !active {
+				http.Error(w, "Unauthorized", http.StatusUnauthorized)
+				return
+			}
+			next.ServeHTTP(w, r)
 		}
-
-		//	Pull out the token
-		encodedToken := strings.TrimPrefix(authorization, "Bearer ")
-
-		user, _, err := controller.ValidateJWT(encodedToken)
-
-		if err != nil {
-			http.Error(w, "Unauthorized", http.StatusUnauthorized)
-			return
-		}
-
-		ctx := context.WithValue(r.Context(), config.MySigningKey, user)
-		req := r.WithContext(ctx)
-
-		next.ServeHTTP(w, req)
 	}
 }
 
-// allowedOrigin devolve o valor de Access-Control-Allow-Origin para a requisição.
-// CORS_ORIGIN aceita "*" (ou vazio) ou uma lista de origens separadas por vírgula,
-// ex: "https://adhp.space,http://localhost:5190". O header só aceita UMA origem,
-// então a origem da requisição é devolvida quando estiver na lista.
-func allowedOrigin(corsOrigin, requestOrigin string) string {
+// allowedOrigin devolve o valor de Access-Control-Allow-Origin e se a origem casou com a
+// lista explícita de CORS_ORIGIN. Só nesse caso vale mandar Allow-Credentials: refletir uma
+// origem qualquer (curinga) junto com credenciais é inseguro e o navegador rejeita.
+// CORS_ORIGIN aceita "*" (ou vazio) ou uma lista separada por vírgula,
+// ex: "https://adhp.space,http://localhost:5190". O header só aceita UMA origem.
+func allowedOrigin(corsOrigin, requestOrigin string) (origin string, credentialed bool) {
 	corsOrigin = strings.TrimSpace(corsOrigin)
 	if corsOrigin == "" || corsOrigin == "*" {
-		// "*" não é aceito pelo navegador junto com Allow-Credentials
 		if requestOrigin != "" {
-			return requestOrigin
+			return requestOrigin, false
 		}
-		return "*"
+		return "*", false
 	}
 	for _, o := range strings.Split(corsOrigin, ",") {
 		if strings.TrimRight(strings.TrimSpace(o), "/") == requestOrigin {
-			return requestOrigin
+			return requestOrigin, true
 		}
 	}
-	return ""
+	return "", false
 }
 
 func CorsMiddleware(next http.Handler) http.HandlerFunc {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		origin := allowedOrigin(config.CorsOrigin, r.Header.Get("Origin"))
+		origin, credentialed := allowedOrigin(config.CorsOrigin, r.Header.Get("Origin"))
 		w.Header().Add("Vary", "Origin")
 		if origin != "" {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 		}
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
-		w.Header().Set("Access-Control-Allow-Credentials", "true")
+		if credentialed {
+			w.Header().Set("Access-Control-Allow-Credentials", "true")
+		}
 
 		// Se for uma requisição OPTIONS, responda com status 200 e termine a execução
 		if r.Method == http.MethodOptions {
@@ -304,55 +263,4 @@ func CorsMiddleware(next http.Handler) http.HandlerFunc {
 		// Chame o próximo handler
 		next.ServeHTTP(w, r)
 	})
-}
-
-func AdminRequereMiddleware(next http.Handler) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		user, ok := r.Context().Value(config.MySigningKey).(models.UserJwt)
-
-		if !ok {
-			w.WriteHeader(http.StatusBadRequest)
-			json.NewEncoder(w).Encode(map[string]string{
-				"error": "Usuário com ID inválido",
-			})
-			return
-		}
-
-		if user.UserType != 3 {
-			log.Printf("AdminRequereMiddleware error in elevated type: %v - %v", user.Id, user.UserType)
-			w.WriteHeader(http.StatusBadRequest)
-			json.NewEncoder(w).Encode(map[string]string{
-				"error": "Invalid user elevated type",
-			})
-			return
-		}
-
-		next.ServeHTTP(w, r)
-	}
-}
-
-func DocenteRequereMiddleware(next http.Handler) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		user, ok := r.Context().Value(config.MySigningKey).(models.UserJwt)
-
-		if !ok {
-			w.WriteHeader(http.StatusBadRequest)
-			json.NewEncoder(w).Encode(map[string]string{
-				"error": "Usuário com ID inválido",
-			})
-			return
-		}
-
-		// ??
-		if (user.UserType < 2) == true {
-			log.Printf("DocenteRequereMiddleware error in elevated type: %v - %v", user.Id, user.UserType)
-			w.WriteHeader(http.StatusBadRequest)
-			json.NewEncoder(w).Encode(map[string]string{
-				"error": "Invalid user elevated type",
-			})
-			return
-		}
-
-		next.ServeHTTP(w, r)
-	}
 }

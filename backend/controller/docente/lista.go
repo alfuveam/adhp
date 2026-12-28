@@ -1,16 +1,14 @@
 package docente
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"time"
 
-	"github.com/alfuveam/adhp/backend/config"
+	"github.com/alfuveam/adhp/backend/controller/staff"
 	"github.com/alfuveam/adhp/backend/generated"
-	"github.com/alfuveam/adhp/backend/models"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type ListaIndex struct {
@@ -19,164 +17,118 @@ type ListaIndex struct {
 	PosicoesATrocar int16       `json:"posicoes_a_trocar"`
 }
 
-func AddLista(w http.ResponseWriter, r *http.Request, q *generated.Queries) {
+func AddLista(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool) {
 	var req generated.Listum
-	err := json.NewDecoder(r.Body).Decode(&req)
-	if err != nil {
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(map[string]string{
-			"error": "Requisição com payload inválido",
-		})
+	if json.NewDecoder(r.Body).Decode(&req) != nil {
+		staff.WriteError(w, staff.ErrInvalid)
 		return
 	}
-
-	user, ok := r.Context().Value(config.MySigningKey).(models.UserJwt)
-	if !ok {
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(map[string]string{
-			"error": "Usuário com ID inválido",
+	ctx, actor := r.Context(), staff.Actor(r)
+	err := staff.Create(ctx, pool, staff.Action{Actor: actor, Name: "lista.create", Entity: "lista"}, func(q *generated.Queries) (id pgtype.UUID, err error) {
+		if _, err = q.LockTrilha(ctx, req.TrilhaID); err != nil {
+			return id, err
+		}
+		position, err := q.UltimaPosicaoLista(ctx, req.TrilhaID)
+		if err != nil {
+			return id, err
+		}
+		position++
+		lista, err := q.CreateLista(ctx, generated.CreateListaParams{
+			Name:            "Lista " + fmt.Sprint(position),
+			TrilhaID:        req.TrilhaID,
+			OrderIndex:      position,
+			CreatedByUserID: actor,
+			CreateAt:        now(),
+			UpdateAt:        now(),
 		})
-		return
-	}
-
-	//	convert string to uuid []byte
-	var uuidUser pgtype.UUID
-	uuidUser.Scan(user.Id)
-
-	lastIndex, err := q.GetListaCountByTrilhaId(context.Background(), req.TrilhaID)
-
-	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]string{
-			"error": err.Error(),
-		})
-		return
-	}
-
-	lastIndex = lastIndex + 1
-	_, err = q.CreateLista(context.Background(), generated.CreateListaParams{
-		Name:            "Lista " + fmt.Sprint(lastIndex),
-		TrilhaID:        req.TrilhaID,
-		OrderIndex:      lastIndex,
-		CreatedByUserID: uuidUser,
-		CreateAt:        pgtype.Timestamp{Time: time.Now(), Valid: true},
-		UpdateAt:        pgtype.Timestamp{Time: time.Now(), Valid: true},
+		return lista.ID, err
 	})
-
 	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]string{
-			"error": err.Error(),
-		})
+		staff.WriteError(w, err)
 		return
 	}
-
 	w.WriteHeader(http.StatusCreated)
 }
 
-func RemoveLista(w http.ResponseWriter, r *http.Request, q *generated.Queries) {
-	var uuidLista pgtype.UUID
-	uuidLista.Scan(r.PathValue("id"))
-
-	_, err := q.DeleteLista(context.Background(), uuidLista)
-
+// RemoveLista arquiva: some do site com os exercícios, e o histórico pode trazê-la de volta.
+func RemoveLista(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool) {
+	id, err := staff.PathID(r)
 	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]string{
-			"error": err.Error(),
-		})
+		staff.WriteError(w, err)
 		return
 	}
-
+	ctx := r.Context()
+	err = staff.Change(ctx, pool, staff.Action{Actor: staff.Actor(r), Name: "lista.delete", Entity: "lista", ID: id}, func(q *generated.Queries) error {
+		if _, err := q.GetListaById(ctx, id); err != nil {
+			return err
+		}
+		return q.ArchiveLista(ctx, id)
+	})
+	if err != nil {
+		staff.WriteError(w, err)
+		return
+	}
 	w.WriteHeader(http.StatusOK)
 }
 
-func UpdateLista(w http.ResponseWriter, r *http.Request, q *generated.Queries) {
+func UpdateLista(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool) {
 	var req generated.Listum
-	err := json.NewDecoder(r.Body).Decode(&req)
-	if err != nil {
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(map[string]string{
-			"error": "Requisição com payload inválido",
-		})
+	if json.NewDecoder(r.Body).Decode(&req) != nil {
+		staff.WriteError(w, staff.ErrInvalid)
 		return
 	}
-
-	lista, _ := q.GetListaById(context.Background(), req.ID)
-	lista.Name = req.Name
-
-	_, err = q.UpdateLista(context.Background(), generated.UpdateListaParams{
-		ID:              lista.ID,
-		CreatedByUserID: lista.CreatedByUserID,
-		TrilhaID:        lista.TrilhaID,
-		OrderIndex:      lista.OrderIndex,
-		Name:            lista.Name,
-		Description:     lista.Description,
-		UpdateAt:        pgtype.Timestamp{Time: time.Now(), Valid: true},
+	ctx := r.Context()
+	err := staff.Change(ctx, pool, staff.Action{Actor: staff.Actor(r), Name: "lista.update", Entity: "lista", ID: req.ID}, func(q *generated.Queries) error {
+		lista, err := q.GetListaById(ctx, req.ID)
+		if err != nil {
+			return err
+		}
+		_, err = q.UpdateLista(ctx, generated.UpdateListaParams{
+			ID:              lista.ID,
+			CreatedByUserID: lista.CreatedByUserID,
+			TrilhaID:        lista.TrilhaID,
+			OrderIndex:      lista.OrderIndex,
+			Name:            req.Name,
+			Description:     lista.Description,
+			UpdateAt:        now(),
+		})
+		return err
 	})
-
 	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]string{
-			"error": err.Error(),
-		})
+		staff.WriteError(w, err)
 		return
 	}
-
 	w.WriteHeader(http.StatusOK)
 }
 
-func UpdateListaIndex(w http.ResponseWriter, r *http.Request, q *generated.Queries) {
+// UpdateListaIndex troca a lista de lugar com a vizinha.
+func UpdateListaIndex(w http.ResponseWriter, r *http.Request, pool *pgxpool.Pool) {
 	var req ListaIndex
-	err := json.NewDecoder(r.Body).Decode(&req)
-	if err != nil {
-		w.WriteHeader(http.StatusBadRequest)
-		json.NewEncoder(w).Encode(map[string]string{
-			"error": "Requisição com payload inválido",
-		})
+	if json.NewDecoder(r.Body).Decode(&req) != nil || req.PosicoesATrocar == 0 {
+		staff.WriteError(w, staff.ErrInvalid)
 		return
 	}
-
-	lista, _ := q.GetListaById(context.Background(), req.ListaID)
-
-	//	troca pela posicao do outro lista
-	posicaoAtrocarOutroLista := lista.OrderIndex + req.PosicoesATrocar
-
-	outroLista, err := q.GetListaByOrderIndexAndTrilhaId(context.Background(), generated.GetListaByOrderIndexAndTrilhaIdParams{
-		OrderIndex: posicaoAtrocarOutroLista,
-		TrilhaID:   req.TrilhaID,
+	ctx := r.Context()
+	err := staff.Change(ctx, pool, staff.Action{Actor: staff.Actor(r), Name: "lista.order", Entity: "ordem_listas", ID: req.TrilhaID}, func(q *generated.Queries) error {
+		lista, err := q.GetListaById(ctx, req.ListaID)
+		if err != nil {
+			return err
+		}
+		if lista.TrilhaID != req.TrilhaID {
+			return staff.ErrInvalid
+		}
+		outra, err := q.ListaVizinha(ctx, generated.ListaVizinhaParams{TrilhaID: req.TrilhaID, Direcao: int32(req.PosicoesATrocar), Posicao: lista.OrderIndex})
+		if err != nil {
+			return err
+		}
+		if err := q.SetListaOrdem(ctx, generated.SetListaOrdemParams{ID: outra.ID, OrderIndex: lista.OrderIndex}); err != nil {
+			return err
+		}
+		return q.SetListaOrdem(ctx, generated.SetListaOrdemParams{ID: lista.ID, OrderIndex: outra.OrderIndex})
 	})
-
 	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		json.NewEncoder(w).Encode(map[string]string{
-			"error": err.Error(),
-		})
+		staff.WriteError(w, err)
 		return
 	}
-
-	outroLista.OrderIndex = lista.OrderIndex
-	q.UpdateLista(context.Background(), generated.UpdateListaParams{
-		ID:              outroLista.ID,
-		CreatedByUserID: outroLista.CreatedByUserID,
-		TrilhaID:        outroLista.TrilhaID,
-		OrderIndex:      outroLista.OrderIndex,
-		Name:            outroLista.Name,
-		Description:     outroLista.Description,
-		UpdateAt:        pgtype.Timestamp{Time: time.Now(), Valid: true},
-	})
-
-	//  altera para a nova posicao do lista
-	lista.OrderIndex = posicaoAtrocarOutroLista
-	q.UpdateLista(context.Background(), generated.UpdateListaParams{
-		ID:              lista.ID,
-		CreatedByUserID: lista.CreatedByUserID,
-		TrilhaID:        lista.TrilhaID,
-		OrderIndex:      lista.OrderIndex,
-		Name:            lista.Name,
-		Description:     lista.Description,
-		UpdateAt:        pgtype.Timestamp{Time: time.Now(), Valid: true},
-	})
-
 	w.WriteHeader(http.StatusOK)
 }

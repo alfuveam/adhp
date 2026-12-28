@@ -4,11 +4,14 @@
     RETURNING *;
 
 -- name: GetAllTrilhas :many
-    SELECT * FROM trilha
+    SELECT * FROM trilha WHERE NOT archived
     ORDER BY id;
 
 -- name: GetTrilhaById :one
-    SELECT * FROM trilha WHERE id = $1;
+    SELECT * FROM trilha WHERE id = $1 AND NOT archived;
+
+-- name: LockTrilha :one
+    SELECT * FROM trilha WHERE id = $1 AND NOT archived FOR UPDATE;
 
 -- name: UpdateTrilha :one
     UPDATE trilha
@@ -16,6 +19,6 @@
     WHERE id = $1
     RETURNING *;
 
--- name: DeleteTrilha :execresult
-    DELETE FROM trilha WHERE id = $1;
+-- name: ArchiveTrilha :exec
+    UPDATE trilha SET archived = TRUE, update_at = NOW() WHERE id = $1;
 

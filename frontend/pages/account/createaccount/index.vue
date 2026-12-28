@@ -331,11 +331,7 @@ async function createAccount() {
 
       await $authService.login(lToken.token);
       if ($authService.isAuthenticated()) {
-        if ($authService.isDiscente()) {
-          navigateTo('/dashboard_discente');
-        } else {
-          navigateTo('/dashboard_docente');
-        }
+        navigateTo('/dashboard_discente');
       }
     } else {
       const errorData = await response.json().catch(() => ({}));
