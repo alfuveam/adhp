@@ -217,37 +217,39 @@ func RequireAuthMiddleware(q *generated.Queries) Middleware {
 	}
 }
 
-// allowedOrigin devolve o valor de Access-Control-Allow-Origin para a requisição.
-// CORS_ORIGIN aceita "*" (ou vazio) ou uma lista de origens separadas por vírgula,
-// ex: "https://adhp.space,http://localhost:5190". O header só aceita UMA origem,
-// então a origem da requisição é devolvida quando estiver na lista.
-func allowedOrigin(corsOrigin, requestOrigin string) string {
+// allowedOrigin devolve o valor de Access-Control-Allow-Origin e se a origem casou com a
+// lista explícita de CORS_ORIGIN. Só nesse caso vale mandar Allow-Credentials: refletir uma
+// origem qualquer (curinga) junto com credenciais é inseguro e o navegador rejeita.
+// CORS_ORIGIN aceita "*" (ou vazio) ou uma lista separada por vírgula,
+// ex: "https://adhp.space,http://localhost:5190". O header só aceita UMA origem.
+func allowedOrigin(corsOrigin, requestOrigin string) (origin string, credentialed bool) {
 	corsOrigin = strings.TrimSpace(corsOrigin)
 	if corsOrigin == "" || corsOrigin == "*" {
-		// "*" não é aceito pelo navegador junto com Allow-Credentials
 		if requestOrigin != "" {
-			return requestOrigin
+			return requestOrigin, false
 		}
-		return "*"
+		return "*", false
 	}
 	for _, o := range strings.Split(corsOrigin, ",") {
 		if strings.TrimRight(strings.TrimSpace(o), "/") == requestOrigin {
-			return requestOrigin
+			return requestOrigin, true
 		}
 	}
-	return ""
+	return "", false
 }
 
 func CorsMiddleware(next http.Handler) http.HandlerFunc {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		origin := allowedOrigin(config.CorsOrigin, r.Header.Get("Origin"))
+		origin, credentialed := allowedOrigin(config.CorsOrigin, r.Header.Get("Origin"))
 		w.Header().Add("Vary", "Origin")
 		if origin != "" {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
 		}
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, Authorization")
-		w.Header().Set("Access-Control-Allow-Credentials", "true")
+		if credentialed {
+			w.Header().Set("Access-Control-Allow-Credentials", "true")
+		}
 
 		// Se for uma requisição OPTIONS, responda com status 200 e termine a execução
 		if r.Method == http.MethodOptions {
