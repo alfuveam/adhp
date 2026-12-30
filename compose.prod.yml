@@ -4,7 +4,6 @@ services:
     container_name: backend-adhp
     restart: unless-stopped
     cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
     # Processo vivo mas travado não sai sozinho (restart: só age quando ele morre):
     # o healthcheck marca "unhealthy" e o autoheal deste compose reinicia, pela label.
     labels:
@@ -46,7 +45,6 @@ services:
     container_name: frontend-adhp
     restart: unless-stopped
     cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
     # Processo vivo mas travado não sai sozinho (restart: só age quando ele morre):
     # o healthcheck marca "unhealthy" e o autoheal deste compose reinicia, pela label.
     labels:
@@ -82,8 +80,6 @@ services:
       - "8302:8302"
     cap_drop:
       - ALL
-    security_opt:
-      - no-new-privileges:true
     pids_limit: 128
     mem_limit: 512m
     networks:
